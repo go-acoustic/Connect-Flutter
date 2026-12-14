@@ -2,7 +2,7 @@
 require 'json'
 
 #--------------------------------------------------------------------------------------------
-# Copyright (C) 2025 Acoustic, L.P. All rights reserved.
+# Copyright (C) 2026 Acoustic, L.P. All rights reserved.
 #
 # NOTICE: This file contains material that is confidential and proprietary to
 # Acoustic, L.P. and/or other developers. No license is granted under any intellectual or
@@ -10,52 +10,37 @@ require 'json'
 # Acoustic, L.P. Any unauthorized copying or distribution of content from this file is
 # prohibited.
 #--------------------------------------------------------------------------------------------
-  
+
+# Writes the app's ConnectConfig.json into the AcousticConnectConfig.bundle that the
+# bundle target has already built, before the bundle is copied into the framework or the
+# app. It never writes into the plugin's own directory, which is read-only in the pub
+# cache. A missing bundle means that order broke, so the write fails the build.
+
 pods_root   = ARGV[0]
 config_file = ARGV[1]
-lib_root    = ARGV[2]
+output_path = ARGV[2]
 
-begin 
-    puts "*********Build_Config.rb*********"
-    puts "Current directory: #{Dir.pwd}"
-    puts "Pods root:#{pods_root}"
-    puts "Config file:#{config_file}"
-    puts "Lib root:#{lib_root}"
-    puts "Script location: #{__FILE__}"
-    puts "**********************************"
-    config_path = "#{pods_root}/../../#{config_file}"
-    if !File.exist?(config_path)
-        config_path = "#{pods_root}/../#{config_file}"
-        lib_root = "#{pods_root}/../#{lib_root}"
-    end
+puts "*********Build_Config.rb*********"
+puts "Pods root:#{pods_root}"
+puts "Config file:#{config_file}"
+puts "Output:#{output_path}"
+puts "**********************************"
 
-    if File.exist?(config_path)
-        puts "Read from ConnectConfig.json at:#{config_path}"
-        json = JSON.parse(File.read(config_path))
-        puts JSON.pretty_generate(json)
-    else
-        puts "ConnectConfig.json does not exist at:#{config_path}"
-        exit
-    end
+# The app root is the Podfile's parent directory, as in the React Native wrapper.
+config_path = "#{pods_root}/../../#{config_file}"
+config_path = "#{pods_root}/../#{config_file}" unless File.exist?(config_path)
 
-    libConfigPath = "#{lib_root}/AcousticConnectConfig.json"
-    if File.exist?(libConfigPath)
-        puts "Read from ConnectConfig.json at:#{libConfigPath}"
-        libConfig = File.read(libConfigPath)
-        puts libConfig
+unless File.exist?(config_path)
+    puts "ConnectConfig.json does not exist at:#{config_path}, keeping the plugin defaults"
+    exit
+end
 
-        File.open(libConfigPath, 'w') do |f|
-          f.write(JSON.pretty_generate(json))
-        end
+puts "Read from ConnectConfig.json at:#{config_path}"
+config = JSON.pretty_generate(JSON.parse(File.read(config_path)))
 
-        libConfig = File.read(libConfigPath)
-        puts "Update #{libConfigPath} to"
-        puts "#{libConfig}"
-    else
-        puts "ConnectConfig.json does not exist at:#{libConfigPath}"
-        exit
-    end
-
-    rescue Errno::ENOENT
-        exit
+if File.exist?(output_path) && File.read(output_path) == config
+    puts "#{output_path} is up to date"
+else
+    File.write(output_path, config)
+    puts "Wrote #{output_path}"
 end

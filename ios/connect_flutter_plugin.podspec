@@ -53,14 +53,20 @@ A new flutter plugin project uses native SDKs and Flutter code to capture user e
   s.dependency dependencyName, *dependencyRequirements
   # Optional: Add any additional dependencies here
   
+  # AcousticConnectConfig.json holds the defaults ({}). The bundle target builds it before
+  # this target; the script then writes the app's ConnectConfig.json into that built
+  # bundle, which is later copied into the framework (use_frameworks!) or the app.
+  # TARGET_BUILD_DIR, not CONFIGURATION_BUILD_DIR: in an archive the latter holds only a
+  # symlink to the bundle.
   s.resource_bundle = {
     'AcousticConnectConfig' => ['AcousticConnectConfig.json'],
   }
-  s.resource = 'AcousticConnectConfig.json'
   s.script_phase = {
     :name => 'Build Config',
-    :script => %("${PODS_TARGET_SRCROOT}/ConnectConfig/Build_Config.rb" "${PODS_ROOT}" "ConnectConfig.json" "${PODS_TARGET_SRCROOT}"), 
+    :script => %("${PODS_TARGET_SRCROOT}/ConnectConfig/Build_Config.rb" "${PODS_ROOT}" "ConnectConfig.json" "${TARGET_BUILD_DIR}/AcousticConnectConfig.bundle/AcousticConnectConfig.json"),
     :execution_position => :before_compile,
+    :input_files => ['${TARGET_BUILD_DIR}/AcousticConnectConfig.bundle/AcousticConnectConfig.json'],
+    :always_out_of_date => '1',
   }
 
   # Custom script phase for build config.  Don't think we need it, use launch.json prelaunch task instead
