@@ -11,6 +11,11 @@
 #import "ConnectFlutterPlugin.h"
 #import "TlImage.h"
 #import "PointerEvent.h"
+#if __has_include(<connect_flutter_plugin/connect_flutter_plugin-Swift.h>)
+#import <connect_flutter_plugin/connect_flutter_plugin-Swift.h>
+#else
+#import "connect_flutter_plugin-Swift.h"
+#endif
 
 #import <EOCore/EOApplicationHelper.h>
 // Connect iOS SDK 2.3.7 declares the kConfigurableItem* keys only here.
@@ -96,6 +101,21 @@
     _lastDown            = 0L;
     _lastScreen          = @"";
     
+    // The SDK defaults overwrite every setting made before them, so only the shim sets the
+    // kill-switch keys before enable; the settings below follow it, as in the React Native wrapper.
+    NSDictionary *connectData = [self readConnectConfig];
+    [ConnectFlutterSDK enableWithAppKey:connectData[@"AppKey"] postURL:connectData[@"PostMessageUrl"] config:connectData];
+
+    NSMutableArray *ignoredKeys = [NSMutableArray array];
+    for (NSString *key in @[@"KillSwitchUrl", @"DynamicConfigurationEnabled", @"DoPostOnIntervals", @"PostMessageTimeIntervals"]) {
+        if (connectData[key] != nil) {
+            [ignoredKeys addObject:key];
+        }
+    }
+    if (ignoredKeys.count > 0) {
+        NSLog(@"Warning: ConnectConfig.json keys ignored on iOS: %@", [ignoredKeys componentsJoinedByString:@", "]);
+    }
+
     // Disable native SDK auto instrumentation to avoid duplicatation and meta data.
     [[EOApplicationHelper sharedInstance] setConfigItem:kConfigurableItemAddGestureRecognizerUIButton value:@"false" forModuleName:kTLFCoreModule];
     [[EOApplicationHelper sharedInstance] setConfigItem:kConfigurableItemAddGestureRecognizerUIDatePicker value:@"false" forModuleName:kTLFCoreModule];
@@ -117,10 +137,7 @@
     [[EOApplicationHelper sharedInstance] setConfigItem:@"autolog:canvas:click" value:@"0" forModuleName:kTLFCoreModule];
     [[EOApplicationHelper sharedInstance] setConfigItem:@"canvas:click" value:@"0" forModuleName:kTLFCoreModule];
     
-    [self loadConnectConfig];
-    
-    ConnectApplicationHelper *ConnectApplicationHelperObj = [[ConnectApplicationHelper alloc] init];
-    [ConnectApplicationHelperObj enableFramework];
+    [self loadConnectConfig:connectData];
 
     NSLog(@"Connect Enabled: %@", [[ConnectApplicationHelper sharedInstance] isTLFEnabled] ? @"Yes" : @"No");
     NSLog(@"Device Pixel Density (scale): %f", self->_scale);
@@ -149,19 +166,27 @@
 }
 
 
-- (void)loadConnectConfig {
-    NSArray *eocoreKeys = @[@"CachingLevel", @"DoPostAppComesFromBackground", @"DoPostAppGoesToBackground", @"DoPostAppGoesToClose", @"DoPostAppIsLaunched", @"DoPostOnIntervals", @"DynamicConfigurationEnabled", @"HasToPersistLocalCache", @"LoggingLevel", @"ManualPostEnabled", @"PostMessageLevelCellular", @"PostMessageLevelWiFi", @"PostMessageTimeIntervals", @"CachedFileMaxBytesSize", @"CompressPostMessage", @"DefaultOrientation", @"LibraryVersion", @"MaxNumberOfFilesToCache", @"MessageVersion", @"PostMessageMaxBytesSize", @"PostMessageTimeout",@"TurnOffCorrectOrientationUpdates"];
-    NSArray *tealeafKeys = @[@"AppKey", @"DisableAutoInstrumentation", @"GetImageDataOnScreenLayout", @"JavaScriptInjectionDelay", @"KillSwitchEnabled", @"KillSwitchMaxNumberOfTries",@"KillSwitchTimeInterval", @"KillSwitchTimeout", @"KillSwitchUrl", @"UseWhiteList", @"WhiteListParam", @"LogLocationEnabled", @"MaxStringsLength", @"PercentOfScreenshotsSize", @"PercentToCompressImage", @"ScreenShotPixelDensity", @"PostMessageUrl", @"DoPostOnScreenChange", @"printScreen", @"ScreenshotFormat", @"SessionTimeout", @"SessionizationCookieName", @"CookieSecure", @"disableTLTDID",@"SetGestureDetector", @"AddGestureRecognizerUIButton", @"AddGestureRecognizerUIDatePicker", @"AddGestureRecognizerUIPageControl", @"AddGestureRecognizerUIPickerView", @"AddGestureRecognizerUIScrollView", @"AddGestureRecognizerUISegmentedControl", @"AddGestureRecognizerUISwitch", @"AddGestureRecognizerUITextView", @"AddGestureRecognizerWKWebView", @"AddMessageTypeHeader", @"DisableAlertAutoCapture", @"DisableAlertBackgroundForDisabledLogViewLayout", @"DisableKeyboardCapture", @"EnableWebViewInjectionForDisabledAutoCapture", @"FilterMessageTypes", @"InitialZIndex", @"IpPlaceholder", @"LibraryVersion", @"LogFullRequestResponsePayloads", @"LogViewLayoutOnScreenTransition", @"MessageTypeHeader", @"MessageTypes", @"RemoveIp", @"RemoveSwiftUIDuplicates", @"SubViewArrayZIndexIncrementTrigger", @"SwiftUICaptureNonVariadic", @"TextFieldBeingEditedUseSender", @"TreatJsonDictionariesAsString", @"UICPayload", @"UIKeyboardCaptureTouches", @"UseJPGForReplayImagesExtension", @"UseXpathId", @"actionSheet:buttonIndex", @"actionSheet:show", @"alertView:buttonIndex", @"alertView:show", @"autolog:pageControl", @"autolog:textBox:_searchFieldEndEditing", @"button:click", @"button:load", @"canvas:click", @"connection", @"customEvent", @"datePicker:dateChange", @"exception", @"gestures", @"label:load", @"label:textChange", @"layout", @"location", @"mobileState", @"orientation", @"pageControl:valueChanged", @"pickerView:valueChanged", @"screenChangeLevel", @"scroller:scrollChange", @"selectList:UITableViewSelectionDidChangeNotification", @"selectList:load", @"selectList:valueChange", @"slider:valueChange", @"stepper:valueChange", @"textBox:_searchFieldBeginChanged", @"textBox:_searchFieldBeginEditing", @"textBox:_searchFieldEditingChanged", @"textBox:textChange", @"textBox:textChanged", @"textBox:textFieldDidChange", @"toggleButton:click"];
-    
+/**
+ * Reads the "Connect" object of the AcousticConnectConfig.json the build wrote into the
+ * plugin's resource bundle.
+ *
+ * @return The "Connect" object, or nil when the JSON has none.
+ */
+- (NSDictionary *)readConnectConfig {
     NSBundle *bundle = [NSBundle bundleForClass:self.classForCoder];
     NSURL *bundleURL = [[bundle resourceURL] URLByAppendingPathComponent:@"AcousticConnectConfig.bundle"];
     NSBundle *resourceBundle = [NSBundle bundleWithURL:bundleURL];
     NSString *path = [resourceBundle pathForResource:@"AcousticConnectConfig" ofType:@"json"];
     NSData *data = [NSData dataWithContentsOfFile:path];
     NSDictionary *jsonData = [NSJSONSerialization JSONObjectWithData:data options:kNilOptions error:nil];
+    return [jsonData objectForKey:@"Connect"];
+}
+
+- (void)loadConnectConfig:(NSDictionary *)connectData {
+    NSArray *eocoreKeys = @[@"CachingLevel", @"DoPostAppComesFromBackground", @"DoPostAppGoesToBackground", @"DoPostAppGoesToClose", @"DoPostAppIsLaunched", @"DoPostOnIntervals", @"DynamicConfigurationEnabled", @"HasToPersistLocalCache", @"LoggingLevel", @"ManualPostEnabled", @"PostMessageLevelCellular", @"PostMessageLevelWiFi", @"PostMessageTimeIntervals", @"CachedFileMaxBytesSize", @"CompressPostMessage", @"DefaultOrientation", @"LibraryVersion", @"MaxNumberOfFilesToCache", @"MessageVersion", @"PostMessageMaxBytesSize", @"PostMessageTimeout",@"TurnOffCorrectOrientationUpdates"];
+    NSArray *tealeafKeys = @[@"AppKey", @"DisableAutoInstrumentation", @"GetImageDataOnScreenLayout", @"JavaScriptInjectionDelay", @"KillSwitchEnabled", @"KillSwitchMaxNumberOfTries",@"KillSwitchTimeInterval", @"KillSwitchTimeout", @"KillSwitchUrl", @"UseWhiteList", @"WhiteListParam", @"LogLocationEnabled", @"MaxStringsLength", @"PercentOfScreenshotsSize", @"PercentToCompressImage", @"ScreenShotPixelDensity", @"PostMessageUrl", @"DoPostOnScreenChange", @"printScreen", @"ScreenshotFormat", @"SessionTimeout", @"SessionizationCookieName", @"CookieSecure", @"disableTLTDID",@"SetGestureDetector", @"AddGestureRecognizerUIButton", @"AddGestureRecognizerUIDatePicker", @"AddGestureRecognizerUIPageControl", @"AddGestureRecognizerUIPickerView", @"AddGestureRecognizerUIScrollView", @"AddGestureRecognizerUISegmentedControl", @"AddGestureRecognizerUISwitch", @"AddGestureRecognizerUITextView", @"AddGestureRecognizerWKWebView", @"AddMessageTypeHeader", @"DisableAlertAutoCapture", @"DisableAlertBackgroundForDisabledLogViewLayout", @"DisableKeyboardCapture", @"EnableWebViewInjectionForDisabledAutoCapture", @"FilterMessageTypes", @"InitialZIndex", @"IpPlaceholder", @"LibraryVersion", @"LogFullRequestResponsePayloads", @"LogViewLayoutOnScreenTransition", @"MessageTypeHeader", @"MessageTypes", @"RemoveIp", @"RemoveSwiftUIDuplicates", @"SubViewArrayZIndexIncrementTrigger", @"SwiftUICaptureNonVariadic", @"TextFieldBeingEditedUseSender", @"TreatJsonDictionariesAsString", @"UICPayload", @"UIKeyboardCaptureTouches", @"UseJPGForReplayImagesExtension", @"UseXpathId", @"actionSheet:buttonIndex", @"actionSheet:show", @"alertView:buttonIndex", @"alertView:show", @"autolog:pageControl", @"autolog:textBox:_searchFieldEndEditing", @"button:click", @"button:load", @"canvas:click", @"connection", @"customEvent", @"datePicker:dateChange", @"exception", @"gestures", @"label:load", @"label:textChange", @"layout", @"location", @"mobileState", @"orientation", @"pageControl:valueChanged", @"pickerView:valueChanged", @"screenChangeLevel", @"scroller:scrollChange", @"selectList:UITableViewSelectionDidChangeNotification", @"selectList:load", @"selectList:valueChange", @"slider:valueChange", @"stepper:valueChange", @"textBox:_searchFieldBeginChanged", @"textBox:_searchFieldBeginEditing", @"textBox:_searchFieldEditingChanged", @"textBox:textChange", @"textBox:textChanged", @"textBox:textFieldDidChange", @"toggleButton:click"];
     
-    if (jsonData != nil) {
-        NSDictionary *connectData = [jsonData objectForKey:@"Connect"];
+    if (connectData != nil) {
         for (NSString* key in connectData) {
             id value = connectData[key];
             
