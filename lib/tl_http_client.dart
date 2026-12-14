@@ -123,13 +123,12 @@ class TlHttpClient extends http.BaseClient {
     });
   }
 
-  void _checkResponseSuccess(url, Response response) {
+  void _checkResponseSuccess(Uri url, Response response) {
     if (response.statusCode < 400) return;
     var message = 'Request to $url failed with status ${response.statusCode}';
     if (response.reasonPhrase != null) {
       message = '$message: ${response.reasonPhrase}';
     }
-    if (url is String) url = Uri.parse(url);
     throw ClientException('$message.', url);
   }
 

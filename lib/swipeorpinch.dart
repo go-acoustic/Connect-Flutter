@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'logger.dart';
 
 ///
@@ -14,14 +14,14 @@ import 'logger.dart';
 ///
 class SwipeOrPinchDetector extends StatefulWidget {
   const SwipeOrPinchDetector({
-    Key? key,
+    super.key,
     this.behavior,
     this.onSwipe,
     this.onPinch,
     this.liveFeedback = false,
     this.pinch = false,
-    @required this.child,
-  }) : super(key: key);
+    this.child,
+  });
 
   final void Function(double? scale)? onPinch;
   final bool pinch;

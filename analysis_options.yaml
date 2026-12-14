@@ -1,20 +1,17 @@
-include: package:lints/recommended.yaml
+include: package:flutter_lints/flutter.yaml
 
 # Additional information about this file can be found at
 # https://dart.dev/guides/language/analysis-options
 analyzer:
-  errors:
-    include_file_not_found: ignore
-    uri_does_not_exist: ignore
-    undefined_identifier: ignore
-    info: ignore
   exclude:
     - connect_aop/**
     - scripts/**
-
-linter:
-  rules:
-    - avoid_as: false
-    - uri_does_not_exist: ignore
-    - undefined_identifier: ignore
-    - info: ignore
+    # Separate Dart package with its own pubspec.
+    - package/**
+    # Legacy examples; this exclusion goes away when they are deleted (step L1).
+    - example/gallery/**
+    - example/gallery_app_clean/**
+    - example/navigation_and_routing/**
+    - build/**
+    - android/**
+    - ios/**

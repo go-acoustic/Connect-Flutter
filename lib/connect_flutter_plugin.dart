@@ -1,4 +1,6 @@
 import 'dart:async';
+// material_ui does not exist on the Flutter 3.41 floor.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -34,9 +36,7 @@ class Connect extends StatelessWidget {
   /// Constructs a [Connect] with the given child.
   ///
   /// The [child] parameter is the widget to which the [Connect] is applied.
-  Connect({Key? key, required this.child})
-    : rootWidget = child,
-      super(key: key);
+  const Connect({super.key, required this.child}) : rootWidget = child;
 
   static void init() {
     startTime = DateTime.now().millisecondsSinceEpoch;
@@ -105,6 +105,8 @@ class Connect extends StatelessWidget {
                 logWidgetTree()
                     .then((result) async {
                       var touchedTarget = findTouchedWidget(
+                        // A mounted check would skip work the SDK does today; kept as is.
+                        // ignore: use_build_context_synchronously
                         context,
                         details.position,
                       );
@@ -578,20 +580,20 @@ Map<String, dynamic>? _parseIndividualWidget(
 
       aStyle = {
         'textColor': style.color != null
-            ? (style.color!.value & 0xFFFFFF).toString()
+            ? (style.color!.toARGB32() & 0xFFFFFF).toString()
             : '0',
-        'textAlphaColor': (style.color?.alpha ?? 0).toString(),
-        'textAlphaBGColor': (style.backgroundColor?.alpha ?? 0).toString(),
+        'textAlphaColor': ((style.color?.toARGB32() ?? 0) >> 24).toString(),
+        'textAlphaBGColor': ((style.backgroundColor?.toARGB32() ?? 0) >> 24).toString(),
         'textAlign': align.toString().split('.').last,
         'paddingBottom': bottom.toInt().toString(),
         'paddingTop': top.toInt().toString(),
         'paddingLeft': left.toInt().toString(),
         'paddingRight': right.toInt().toString(),
-        'hidden': (style.color?.opacity == 1.0).toString(),
+        'hidden': (((style.color?.toARGB32() ?? 0) >> 24) == 255).toString(),
         'colorPrimary': (style.foreground?.color ?? 0).toString(),
         'colorPrimaryDark': 0.toString(), // TBD: Dark theme??
         'colorAccent': style.decorationColor != null
-            ? (style.decorationColor!.value & 0xFFFFFF).toString()
+            ? (style.decorationColor!.toARGB32() & 0xFFFFFF).toString()
             : '0',
       };
 

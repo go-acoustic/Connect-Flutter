@@ -5,9 +5,31 @@
 The Flutter plugin can be instrumented with your Flutter applications so you can capture user 
 interactions and application data and then play back and analyze the data with Acoustic Connect. For more information, see the [Flutter SDK overview](https://developer.goacoustic.com/acoustic-connect/docs/connect-sdk-overview).
 
+## Requirements
+
+Supports the three latest Flutter stable minors.
+
+- Flutter 3.44 or later
+- Dart 3.12 or later
+- Android minSdk 26 (Android 8.0) or later
+- iOS 15.1 or later
+
+On Xcode 27, use Flutter 3.47 or newer to build for iOS ([flutter/flutter#188187](https://github.com/flutter/flutter/pull/188187), [flutter/flutter#188625](https://github.com/flutter/flutter/pull/188625)).
+
 ## Getting Started
 
 To start working with the Connect Flutter plugin, Add the plugin to your application and configure Connect. Refer to [Installation instructions](https://developer.goacoustic.com/acoustic-connect/docs/integrate-the-connect-library-into-a-flutter-app).
+
+### iOS: CocoaPods sources
+
+Swift Package Manager support for the iOS side of the plugin is in progress. Until it ships, the plugin's iOS dependency is resolved by CocoaPods. CocoaPods trunk becomes read-only on 2 December 2026 and receives no later Connect SDK versions, which are published to the Acoustic spec repo instead. Add both sources near the top of `ios/Podfile`:
+
+```ruby
+source 'https://github.com/go-acoustic/PodSpecs.git'
+source 'https://cdn.cocoapods.org/'
+```
+
+Keep the Acoustic repo first, so CocoaPods prefers it if both sources carry the same version. Declaring any source disables the CocoaPods CDN default, so keep the second line. Then run `pod install` in `ios/`: CocoaPods clones the Acoustic repo on that first install, with no `pod repo add` step. It does not refresh the clone afterwards, so run `pod install --repo-update` when you update to a newer Connect SDK version. Existing installs keep working without the change, but they cannot update to Connect SDK versions released after 2 December 2026.
 
 ## Build the sample app
 Example sample app files you can use to build to view quick example implementations of all core functionalities are provided with the plugin. To start working with the example files, refer to [Build the sample app](https://developer.goacoustic.com/acoustic-connect/docs/build-a-sample-flutter-app-to-evaluate-the-connect-sdk).

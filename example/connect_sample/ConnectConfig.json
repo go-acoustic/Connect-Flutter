@@ -1,0 +1,55 @@
+{
+  "Connect": {
+    "AppKey": "YOUR_CONNECT_APP_KEY_HERE",
+    "PostMessageUrl": "http://localhost:9877/collector/collectorPost",
+    "KillSwitchEnabled": false,
+    "layoutConfigAndroid": {
+      "AutoLayout": {
+        "GlobalScreenSettings": {
+          "ScreenChange": true,
+          "CaptureLayoutDelay": 500,
+          "ScreenShot": true,
+          "NumberOfWebViews": 0,
+          "CaptureUserEvents": true,
+          "CaptureScreenVisits": false,
+          "CaptureLayoutOn": 2,
+          "CaptureScreenshotOn": 2,
+          "Masking": {
+            "HasMasking": true,
+            "HasCustomMask": true,
+            "Sensitive": {
+              "capitalCaseAlphabet": "X",
+              "number": "9",
+              "smallCaseAlphabet": "x",
+              "symbol": "#"
+            }
+          }
+        }
+      }
+    },
+    "layoutConfigIos": {
+      "AutoLayout": {
+        "GlobalScreenSettings": {
+          "ScreenChange": true,
+          "CaptureLayoutDelay": 500,
+          "ScreenShot": true,
+          "NumberOfWebViews": 0,
+          "CaptureUserEvents": true,
+          "CaptureScreenVisits": false,
+          "CaptureLayoutOn": 2,
+          "CaptureScreenshotOn": 2,
+          "Masking": {
+            "HasMasking": true,
+            "HasCustomMask": true,
+            "Sensitive": {
+              "capitalCaseAlphabet": "X",
+              "number": "9",
+              "smallCaseAlphabet": "x",
+              "symbol": "#"
+            }
+          }
+        }
+      }
+    }
+  }
+}

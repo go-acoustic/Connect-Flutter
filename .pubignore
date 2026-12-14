@@ -35,3 +35,5 @@ test-results/
 test/test-results/
 scripts/test-results/
 scripts/cloneRepo/
+# Sample app; not part of the published package
+/example/connect_sample/

@@ -1,6 +1,14 @@
 # Uncomment this line to define a global platform for your project
 platform :ios, '15.0'
 
+# go-acoustic/PodSpecs is the Acoustic spec repo. CocoaPods trunk becomes
+# read-only on 2 December 2026 and receives no later Connect SDK versions, so
+# they are published there. Declaring any source disables CocoaPods' implicit
+# CDN default, so the CDN is listed as well. CocoaPods merges versions across
+# sources, so a version that exists only on trunk still resolves.
+source 'https://github.com/go-acoustic/PodSpecs.git'
+source 'https://cdn.cocoapods.org/'
+
 # CocoaPods analytics sends network stats synchronously affecting flutter build latency.
 ENV['COCOAPODS_DISABLE_STATS'] = 'true'
 

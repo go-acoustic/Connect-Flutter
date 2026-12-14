@@ -1,5 +1,5 @@
 //
-// Copyright (C) 2025 Acoustic, L.P. All rights reserved.
+// Copyright (C) 2026 Acoustic, L.P. All rights reserved.
 //
 // NOTICE: This file contains material that is confidential and proprietary to
 // Acoustic, L.P. and/or other developers. No license is granted under any intellectual or
@@ -13,6 +13,8 @@
 #import "PointerEvent.h"
 
 #import <EOCore/EOApplicationHelper.h>
+// Connect iOS SDK 2.3.7 declares the kConfigurableItem* keys only here.
+#import <Tealeaf/TLFPublicDefinitions.h>
 
 
 @interface Position : NSObject

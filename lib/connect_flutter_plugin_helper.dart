@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:math';
 import 'package:crypto/crypto.dart';
 
+// material_ui does not exist on the Flutter 3.41 floor.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:connect_flutter_plugin/connect_flutter_plugin.dart';
 import 'package:connect_flutter_plugin/logger.dart';
@@ -602,6 +604,8 @@ class TlBinder extends WidgetsBindingObserver {
         WidgetPath.removePath(key);
         continue;
       }
+      // A mounted check would skip work the SDK does today; kept as is.
+      // ignore: use_build_context_synchronously
       final String contextString = context.toString();
       if (contextString.startsWith('State') &&
           contextString.endsWith('(DEFUNCT)(no widget)')) {
@@ -611,6 +615,8 @@ class TlBinder extends WidgetsBindingObserver {
         WidgetPath.removePath(key);
         continue;
       }
+      // A mounted check would skip work the SDK does today; kept as is.
+      // ignore: use_build_context_synchronously
       final Widget widget = context.widget;
       final Map<String, dynamic> args = wp.parameters;
       final String? type = args['type'] ?? '';
@@ -706,24 +712,26 @@ class TlBinder extends WidgetsBindingObserver {
 
           aStyle = {
             'textColor': style.color != null
-                ? (style.color!.value & 0xFFFFFF).toString()
+                ? (style.color!.toARGB32() & 0xFFFFFF).toString()
                 : '0',
-            'textAlphaColor': (style.color?.alpha ?? 0).toString(),
-            'textAlphaBGColor': (style.backgroundColor?.alpha ?? 0).toString(),
+            'textAlphaColor': ((style.color?.toARGB32() ?? 0) >> 24).toString(),
+            'textAlphaBGColor': ((style.backgroundColor?.toARGB32() ?? 0) >> 24).toString(),
             'textAlign': align.toString().split('.').last,
             'paddingBottom': bottom.toInt().toString(),
             'paddingTop': top.toInt().toString(),
             'paddingLeft': left.toInt().toString(),
             'paddingRight': right.toInt().toString(),
-            'hidden': (style.color?.opacity == 1.0).toString(),
+            'hidden': (((style.color?.toARGB32() ?? 0) >> 24) == 255).toString(),
             'colorPrimary': (style.foreground?.color ?? 0).toString(),
             'colorPrimaryDark': 0.toString(), // TBD: Dark theme??
             'colorAccent': style.decorationColor != null
-                ? (style.decorationColor!.value & 0xFFFFFF).toString()
+                ? (style.decorationColor!.toARGB32() & 0xFFFFFF).toString()
                 : '0',
           };
         }
 
+        // A mounted check would skip work the SDK does today; kept as is.
+        // ignore: use_build_context_synchronously
         final RenderBox box = context.findRenderObject() as RenderBox;
         final Offset position = box.localToGlobal(Offset.zero);
 
@@ -755,9 +763,9 @@ class TlBinder extends WidgetsBindingObserver {
             'placeHolder': "", // TBD??
             'font': font,
           },
-          if (image != null) 'image': image,
-          if (aStyle != null) 'style': aStyle,
-          if (accessibility != null) 'accessibility': accessibility,
+          'image': ?image,
+          'style': ?aStyle,
+          'accessibility': ?accessibility,
           'originalId': path.replaceAll("/", ""),
           'masked': '$masked',
         });

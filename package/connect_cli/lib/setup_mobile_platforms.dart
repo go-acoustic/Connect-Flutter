@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 
 class SetupMobilePlatforms {
@@ -42,18 +41,6 @@ class SetupMobilePlatforms {
 
     updateBuildGradle(androidBuildGradle);
 
-    // Update config
-    var input = File("$projectDir/ConnectConfig.json").readAsStringSync();
-    Map<String, dynamic> configMap = jsonDecode(input);
-    Map<String, dynamic> connectMap = configMap['Connect'];
-    String connectVersion = connectMap["AndroidVersion"];
-
-    String androidPluginBuildGradle = '$flutterDir/android/build.gradle';
-    updateSDKBuildVersion(androidPluginBuildGradle, connectVersion);
-
-    bool useRelease = connectMap["useRelease"];
-    updateUseRelease(androidPluginBuildGradle, useRelease);
-
     if (!androidSuccess) {
       stdout.writeln("Android environment problem copy assets. \n");
     }
@@ -73,65 +60,6 @@ class SetupMobilePlatforms {
   void updateBuildGradle(String androidBuildGradle) {
     String content = File(androidBuildGradle).readAsStringSync();
     content = content.replaceFirst(RegExp(r'flutter\.minSdkVersion'), '21');
-    File(androidBuildGradle).writeAsStringSync(content);
-  }
-
-  void updateUseRelease(String androidBuildGradle, bool useRelease) {
-    const String mavenUrl =
-        'maven { url "https://s01.oss.sonatype.org/content/repositories/staging" }';
-
-    RegExp mavenUrlPattern = RegExp(
-      r'\s*maven\s*{\s*url\s*"https://s01\.oss\.sonatype\.org/content/repositories/staging"\s*}\s*',
-    );
-
-    // Read the content of the file.
-    String content = File(androidBuildGradle).readAsStringSync();
-
-    // Simplified check for the Maven URL's presence, assuming standard formatting might not exist.
-    bool mavenUrlExists = content.contains(mavenUrl.trim());
-
-    // Find the beginning of the repositories block.
-    String startMarker = 'rootProject.allprojects {\n    repositories {';
-    int startIndex = content.indexOf(startMarker);
-
-    if (useRelease) {
-      // If useRelease is true and the Maven URL exists, remove it.
-      content = content.replaceAll(mavenUrlPattern, '\n');
-    } else {
-      // If useRelease is false and the Maven URL does not exist, add it.
-      if (!mavenUrlExists && startIndex != -1) {
-        // Locate where to insert the Maven URL.
-        int insertIndex =
-            content.indexOf('}', startIndex + startMarker.length) - 1;
-        if (insertIndex != -1) {
-          String beforeInsert = content.substring(0, insertIndex + 1);
-          String afterInsert = content.substring(insertIndex);
-
-          // Inserting the Maven URL with proper indentation.
-          content = "$beforeInsert\n        ${mavenUrl.trim()}\n $afterInsert";
-        }
-      }
-    }
-
-    // Write the modified content back to the file.
-    File(androidBuildGradle).writeAsStringSync(content);
-  }
-
-  /// Which SDK version to be used by plugin
-  ///
-  void updateSDKBuildVersion(String androidBuildGradle, String connectVersion) {
-    String content = File(androidBuildGradle).readAsStringSync();
-
-    String dependencyRegex =
-        "(?<=(api|implementation)\\s+)[\"']io\\.github\\.go-acoustic:connect:.*[\"']";
-
-    if (connectVersion.isEmpty) {
-      connectVersion = '+';
-    }
-
-    String replacement = "'io.github.go-acoustic:connect:$connectVersion'";
-    content = content.replaceAll(RegExp(dependencyRegex), replacement);
-
     File(androidBuildGradle).writeAsStringSync(content);
   }
 }

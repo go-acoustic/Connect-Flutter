@@ -16,19 +16,15 @@ repository = pubspec["repository"]
 useRelease = connectConfig["Connect"]["useRelease"]
 dependencyName = useRelease ? 'AcousticConnect' : 'AcousticConnectDebug'
 iOSVersion = connectConfig["Connect"]["iOSVersion"]
-dependencyVersion = iOSVersion.to_s.empty? ? "" : ", #{iOSVersion}"
-tlDependency = "'#{dependencyName}'#{dependencyVersion}"
 
-puts "*********flutter-native-acoustic-ea-connect-beta.podspec*********"
-puts "connectConfig:"
-puts JSON.pretty_generate(connectConfig)
-puts "repository:#{repository}"
-puts "useRelease:#{useRelease}"
-puts "dependencyName:#{dependencyName}"
-puts "dependencyVersion:#{dependencyVersion}"
-puts "tlDependency:#{dependencyName}#{dependencyVersion}"
-puts "'#{dependencyName}'#{dependencyVersion}"
-puts "***************************************************************"
+# 2.1.51 floor: same floor as the React Native bridge. The Tealeaf framework in
+# 2.1.51 already ships TLFPublicDefinitions.h with the kConfigurableItem* keys
+# that ConnectFlutterPlugin.m imports. Open-ended: 2.2.x and newer satisfy it.
+# AcousticConnectDebug has 2.1.51; the lowest AcousticConnect (release) match is
+# 2.2.2. Connect.iOSVersion in ConnectConfig.json adds a second constraint, so
+# an override below the floor fails at `pod install`.
+sdkFloor = '>= 2.1.51'
+dependencyRequirements = iOSVersion.to_s.empty? ? [sdkFloor] : [sdkFloor, iOSVersion]
 
 # Podspec definition starts here
 Pod::Spec.new do |s|
@@ -41,7 +37,7 @@ A new flutter plugin project uses native SDKs and Flutter code to capture user e
   s.homepage         = pubspec["homepage"] # Homepage from pubspec.yaml
   s.license          = { :file => '../LICENSE' } # License file location
   s.author           = { 'Your Company' => 'email@example.com' }
-  s.platforms        = { :ios => '13.0', :visionos => '1.0' }
+  s.platforms        = { :ios => '15.1', :visionos => '1.0' }
   
   # Source configuration with dynamic version tag
   # s.source           = { :git => repository, :tag => s.version }
@@ -54,13 +50,8 @@ A new flutter plugin project uses native SDKs and Flutter code to capture user e
   
   # Dependencies
   s.dependency 'Flutter' # Flutter dependency
-  s.dependency       "#{dependencyName}#{dependencyVersion}"
+  s.dependency dependencyName, *dependencyRequirements
   # Optional: Add any additional dependencies here
-  
-  # Target xcconfig for Flutter
-  s.pod_target_xcconfig = {
-    'HEADER_SEARCH_PATHS' => '../../ios/Pods/** ' # Search paths
-  }
   
   s.resource_bundle = {
     'AcousticConnectConfig' => ['AcousticConnectConfig.json'],
