@@ -1,11 +1,19 @@
 import 'package:connect_flutter_plugin/connect_flutter_plugin.dart';
+// Only the localizations TextField and its selection toolbar read from the app
+// root; nothing else comes from cupertino.dart or material.dart.
+// ignore: deprecated_member_use
+import 'package:flutter/cupertino.dart' show DefaultCupertinoLocalizations;
 import 'package:flutter/foundation.dart';
-// widgets.dart only: material.dart is deprecated from Flutter 3.47 and its
-// replacement, package:material_ui, requires Flutter 3.44 or later.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart' show DefaultMaterialLocalizations;
+// widgets.dart for the widgets: material.dart is deprecated from Flutter 3.47
+// and its replacement, package:material_ui, requires Flutter 3.44 or later.
 import 'package:flutter/widgets.dart';
 
 import 'connect_profile.dart';
 import 'contract.dart';
+import 'gestures.dart';
+import 'screen_views.dart';
 import 'screens.dart';
 import 'widgets.dart';
 
@@ -23,6 +31,10 @@ class ConnectSampleApp extends StatelessWidget {
       title: 'ConnectFlutterDemo',
       color: SampleColors.violet,
       textStyle: const TextStyle(color: SampleColors.violet, fontSize: 15),
+      localizationsDelegates: const [
+        DefaultMaterialLocalizations.delegate,
+        DefaultCupertinoLocalizations.delegate,
+      ],
       pageRouteBuilder: <T>(RouteSettings settings, WidgetBuilder builder) =>
           PageRouteBuilder<T>(
             settings: settings,
@@ -155,6 +167,8 @@ class _Tab {
           pageBuilder: (context, _, _) => switch (settings.name) {
             ScreenName.showcase => const ShowcaseScreen(),
             ScreenName.verification => const VerificationScreen(),
+            ScreenName.screenViews => const ScreenViewsScreen(),
+            ScreenName.gestures => const GesturesScreen(),
             _ => rootBuilder(context),
           },
         ),

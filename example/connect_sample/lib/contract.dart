@@ -19,6 +19,60 @@ abstract final class SampleId {
   static const String btnIdentityDefaulted = 'btn_identity_defaulted';
   static const String btnIdentityExplicit = 'btn_identity_explicit';
   static const String txtIdentityDefaultsResult = 'txt_identity_defaults_result';
+
+  static const String btnCaptureDisable = 'btn_capture_disable';
+  static const String btnCaptureEnable = 'btn_capture_enable';
+  static const String txtCaptureState = 'txt_capture_state';
+
+  /// Not built: it shows only under AutoStart false, which the plugin lacks.
+  static const String txtCaptureConsentPending = 'txt_capture_consent_pending';
+
+  static const String fieldMasked = 'field_masked';
+  static const String maskRulesLabelled = 'mask_rules_labelled';
+  static const String maskRulesUnlabelled = 'mask_rules_unlabelled';
+  static const String maskRulesCard = 'mask_rules_card';
+  static const String maskRulesEmailField = 'mask_rules_email_field';
+  static const String maskRulesPassword = 'mask_rules_password';
+  static const String maskRulesTyped = 'mask_rules_typed';
+  static const String btnMaskRulesSend = 'btn_mask_rules_send';
+  static const String btnMaskRulesReveal = 'btn_mask_rules_reveal';
+  static const String txtMaskRulesResult = 'txt_mask_rules_result';
+  static const String txtFocusEvents = 'txt_focus_events';
+  static const String focusProbeField = 'focus_probe_field';
+  static const String btnFocusOther = 'btn_focus_other';
+
+  static const String btnOpenScreenViews = 'btn_open_screen_views';
+  static const String btnScreenViewsBack = 'btn_screen_views_back';
+  static const String btnCaseBack = 'btn_case_back';
+  static const String btnScreenviewSendAll = 'btn_screenview_send_all';
+  static const String btnScreenviewQuickVisit = 'btn_screenview_quick_visit';
+  static const String a11yImplicit = 'a11y_implicit';
+  static const String a11yValue = 'a11y_value';
+
+  /// The accessibility-masking card's rows; `SampleId.java` names the middle
+  /// one only in this list.
+  static const List<String> accessibilityMaskRows = [
+    a11yImplicit,
+    'a11y_explicit',
+    a11yValue,
+  ];
+  static const String txtScreenviewResult = 'txt_screenview_result';
+  static const String btnCaseRelog = 'btn_case_relog';
+  static const String txtCaseRelogResult = 'txt_case_relog_result';
+  static const String btnCasePushNext = 'btn_case_push_next';
+
+  static const String btnOpenGestures = 'btn_open_gestures';
+  static const String gestureLongPress = 'gesture_long_press';
+  static const String gestureDoubleTap = 'gesture_double_tap';
+  static const String gestureSwipe = 'gesture_swipe';
+  static const String gesturePinchZoom = 'gesture_pinch_zoom';
+  static const String txtGesturesLast = 'tv_gestures_last';
+
+  /// The Screen Views button that logs case [caseId]'s name directly.
+  static String screenviewDirect(String caseId) => 'btn_screenview_$caseId';
+
+  /// The Screen Views button that opens case [caseId]'s own screen.
+  static String navigateTo(String caseId) => 'btn_navigate_$caseId';
 }
 
 /// Screen names the sample logs in its screen views and layouts, as in
@@ -29,4 +83,6 @@ abstract final class ScreenName {
   static const String behaviour = 'Behaviour';
   static const String showcase = 'Showcase';
   static const String verification = 'Verification';
+  static const String screenViews = 'Screen Views';
+  static const String gestures = 'Gestures';
 }

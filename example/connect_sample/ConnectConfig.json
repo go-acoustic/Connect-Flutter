@@ -17,6 +17,13 @@
           "Masking": {
             "HasMasking": true,
             "HasCustomMask": true,
+            "MaskIdList": ["^mask_rules_card$"],
+            "MaskAccessibilityIdList": ["^mask_rules_card$"],
+            "MaskAccessibilityLabelList": [],
+            "MaskValueList": [
+              "^SECRET-.*$",
+              "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}"
+            ],
             "Sensitive": {
               "capitalCaseAlphabet": "X",
               "number": "9",
@@ -41,6 +48,13 @@
           "Masking": {
             "HasMasking": true,
             "HasCustomMask": true,
+            "MaskIdList": ["^mask_rules_card$"],
+            "MaskAccessibilityIdList": ["^mask_rules_card$"],
+            "MaskAccessibilityLabelList": [],
+            "MaskValueList": [
+              "^SECRET-.*$",
+              "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}"
+            ],
             "Sensitive": {
               "capitalCaseAlphabet": "X",
               "number": "9",

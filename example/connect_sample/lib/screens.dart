@@ -3,6 +3,9 @@ import 'package:flutter/widgets.dart';
 
 import 'connect_profile.dart';
 import 'contract.dart';
+import 'gestures.dart';
+import 'screen_views.dart';
+import 'verification_cards.dart';
 import 'widgets.dart';
 
 /// The Behaviour tab's root: the way to Showcase and to Verification, and the
@@ -91,7 +94,11 @@ class ShowcaseScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return const SampleScreen(
       title: ScreenName.showcase,
-      children: [BodyText('The Showcase cards are not in this build yet.')],
+      children: [
+        BodyText('The Showcase cards are not in this build yet.'),
+        GesturesOpenerCard(),
+        CaptureControlCard(),
+      ],
     );
   }
 }
@@ -104,7 +111,15 @@ class VerificationScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return const SampleScreen(
       title: ScreenName.verification,
-      children: [IdentityDefaultsCard()],
+      children: [
+        FocusEventsCard(),
+        ScreenViewsOpenerCard(),
+        IdentityDefaultsCard(),
+        MaskedFieldCard(),
+        AccessibilityMaskCard(),
+        MaskingRulesCard(),
+        CaptureControlCard(),
+      ],
     );
   }
 }
@@ -122,8 +137,13 @@ class IdentityDefaultsCard extends StatefulWidget {
   State<IdentityDefaultsCard> createState() => _IdentityDefaultsCardState();
 }
 
-class _IdentityDefaultsCardState extends State<IdentityDefaultsCard> {
+class _IdentityDefaultsCardState extends State<IdentityDefaultsCard>
+    with AutomaticKeepAliveClientMixin {
   String? _result;
+
+  // Verification's lazy list would otherwise drop the result on a far scroll.
+  @override
+  bool get wantKeepAlive => true;
 
   Future<void> _log(String outcome, Map<String, dynamic> signal) async {
     var ok = true;
@@ -139,6 +159,7 @@ class _IdentityDefaultsCardState extends State<IdentityDefaultsCard> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     return SampleCard(
       title: 'Identity defaults',
       children: [
