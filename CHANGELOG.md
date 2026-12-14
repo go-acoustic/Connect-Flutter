@@ -1,3 +1,44 @@
+## 2.41.6-beta
+Beta Connect-Flutter Change Notes: 
+Bug Fixes:
+
+- None.
+
+Improvements:
+
+- Raised the minimum versions so the plugin builds on current Flutter: Flutter 3.44, Dart 3.12, Android minSdk 26 (compileSdk 36), iOS 15.1. Added the sample app `example/connect_sample`.
+- Android: the Connect Android SDK is now a version range instead of the fixed 10.4.48: `[11.2.7, 12.0.0)` from Maven Central when `useRelease` is true, `[11.2.10-beta, 12.0.0)` with betas from go-acoustic/Android_Maven when it is false. `Connect.AndroidVersion` in ConnectConfig.json replaces the range; clear an old value such as '10.4.48' to get the range. The Sonatype staging repository is removed, and `connect_cli` no longer rewrites the plugin's build.gradle. Connect Android 11.x ships Java 21 bytecode, so the Android build needs JDK 21 or newer (the plugin still targets Java 17).
+- iOS: the plugin podspec now requires the Connect iOS SDK `>= 2.1.51` (AcousticConnect or AcousticConnectDebug by `useRelease`). `Connect.iOSVersion` in ConnectConfig.json adds a second constraint instead of breaking `pod install`; an override below 2.1.51 is rejected (the lowest release `AcousticConnect` that matches is 2.2.2). Removed the stale `HEADER_SEARCH_PATHS` entry and the debug output from the podspec.
+- Moved the plugin to `flutter_lints` 6 and removed the analyzer suppressions; `flutter analyze --fatal-infos` is clean.
+- Android: `Connect.PushEnabled: true` in ConnectConfig.json selects `io.github.go-acoustic:connect-push-fcm` instead of `connect`, with the same version range, repositories and `AndroidVersion` pin; it brings `connect` and firebase-messaging with it. False or absent keeps `connect` only (after `connect_cli` has synced `true`, set it to false rather than deleting it). With push on, the app manifest gains the FCM service and the POST_NOTIFICATIONS and WAKE_LOCK permissions, and the app needs its own Firebase setup (google-services.json); enable it only together with that setup. iOS is unchanged.
+- `example/connect_sample` follows the mobile E2E contract: Identity and Behaviour tabs, the Behaviour hub with Showcase and Verification, the identity-defaults card, contract ids through `Semantics(identifier:)`, the `connectProfile` launch argument (Android intent extra, iOS `-connectProfile`) and a ConnectConfig.json that posts to the E2E collector interceptor.
+- `example/connect_sample` adds the E2E Verification checks: Screen Views (the eleven screen-name cases, by navigation and by the direct screenview call, send all, quick visit, re-log, push next, back), Gestures from Showcase (long press, double tap, swipe, pinch, last-gesture line), the focus-events probe, the masked field, the accessibility-masking and masking-rules cards, and capture control. The plugin has no disable/enable, no screenview with a referrer and no null screen name; the capture card and the Screen Views screens say so. The sample's ConnectConfig.json gains the value and id masking rules of the other samples; the id rule does not apply in Flutter, whose MaskIdList matches widget paths, and the masking-rules card says so.
+
+Our environment for this release:
+
+- Flutter SDK 3.50.2 (Android and iOS), 3.44.8 (Android)
+- Visual Studio Code Version: 1.99.3 (Universal)
+- Xcode 27.2
+- MacOS 27.2.1
+- iOS 15.1 to 26.x
+- Supported architectures:
+	- simulator
+		- arm64
+		- x86_64
+	- device
+		- arm64
+-Android 26-36
+
+
+Known Issues
+- Setting iOS version results in `pod install` failure
+- The legacy sample apps (example/gallery, example/gallery_app_clean, example/navigation_and_routing) have build issues with current Flutter; use example/connect_sample.
+- Android & IOS platforms are supported.
+- When Navigation route isn't set, replay shows null screenview.
+- Text change event not supported yet.
+- Sometimes masking overlay carries to next screen due to Flutter view tree design.
+
+
 ## 2.41.5-beta
 Beta Connect-Flutter Change Notes: 
 Bug Fixes:
