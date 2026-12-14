@@ -3,8 +3,9 @@ import 'package:flutter/widgets.dart';
 
 import 'connect_profile.dart';
 import 'contract.dart';
-import 'gestures.dart';
+import 'replay_modal.dart';
 import 'screen_views.dart';
+import 'showcase.dart';
 import 'verification_cards.dart';
 import 'widgets.dart';
 
@@ -86,23 +87,6 @@ class IdentityScreen extends StatelessWidget {
   }
 }
 
-/// Showcase. Its cards are added in a later step.
-class ShowcaseScreen extends StatelessWidget {
-  const ShowcaseScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const SampleScreen(
-      title: ScreenName.showcase,
-      children: [
-        BodyText('The Showcase cards are not in this build yet.'),
-        GesturesOpenerCard(),
-        CaptureControlCard(),
-      ],
-    );
-  }
-}
-
 /// Verification. Its other cards are added in a later step.
 class VerificationScreen extends StatelessWidget {
   const VerificationScreen({super.key});
@@ -115,6 +99,10 @@ class VerificationScreen extends StatelessWidget {
         FocusEventsCard(),
         ScreenViewsOpenerCard(),
         IdentityDefaultsCard(),
+        CustomEventCard(),
+        SignalCard(),
+        ReplayModalCard(),
+        ReplayModalCard(transparent: true),
         MaskedFieldCard(),
         AccessibilityMaskCard(),
         MaskingRulesCard(),

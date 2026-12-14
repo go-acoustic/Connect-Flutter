@@ -15,6 +15,7 @@ import 'contract.dart';
 import 'gestures.dart';
 import 'screen_views.dart';
 import 'screens.dart';
+import 'showcase.dart';
 import 'widgets.dart';
 
 void main() {

@@ -20,6 +20,34 @@ abstract final class SampleId {
   static const String btnIdentityExplicit = 'btn_identity_explicit';
   static const String txtIdentityDefaultsResult = 'txt_identity_defaults_result';
 
+  static const String btnShowcaseOpenDetail = 'btn_showcase_open_detail';
+  static const String btnShowcaseTap = 'btn_showcase_tap';
+  static const String txtShowcaseTaps = 'txt_showcase_taps';
+  static const String fieldShowcaseNote = 'field_showcase_note';
+  static const String fieldShowcaseSecret = 'field_showcase_secret';
+  static const String btnSendCustomEvent = 'btn_send_custom_event';
+  static const String txtCustomEventResult = 'txt_custom_event_result';
+  static const String btnSendNestedSignal = 'btn_send_nested_signal';
+  static const String btnSendFlatSignal = 'btn_send_flat_signal';
+  static const String txtSignalResult = 'txt_signal_result';
+  static const String btnShowcaseException = 'btn_showcase_exception';
+  static const String txtShowcaseExceptionResult = 'txt_showcase_exception_result';
+  static const String btnShowcaseDialog = 'btn_showcase_dialog';
+  static const String txtShowcaseDialogResult = 'txt_showcase_dialog_result';
+
+  /// Not in `SampleId.java`: the Flutter dialog's own buttons, which the
+  /// suite's platform-alert locators do not match.
+  static const String btnShowcaseDialogOk = 'btn_showcase_dialog_ok';
+  static const String btnShowcaseDialogCancel = 'btn_showcase_dialog_cancel';
+  static const String btnOpenReplayModalOpaque = 'btn_open_replay_modal_opaque';
+  static const String btnOpenReplayModalTransparent = 'btn_open_replay_modal_transparent';
+  static const String fieldReplayModalNote = 'field_replay_modal_note';
+  static const String btnReplayModalAction = 'btn_replay_modal_action';
+  static const String btnCloseReplayModal = 'btn_close_replay_modal';
+  static const String txtReplayModalResult = 'txt_replay_modal_result';
+  static const String btnShowcasePushDetail = 'btn_showcase_push_detail';
+  static const String btnShowcaseBack = 'btn_showcase_back';
+
   static const String btnCaptureDisable = 'btn_capture_disable';
   static const String btnCaptureEnable = 'btn_capture_enable';
   static const String txtCaptureState = 'txt_capture_state';
@@ -83,6 +111,20 @@ abstract final class ScreenName {
   static const String behaviour = 'Behaviour';
   static const String showcase = 'Showcase';
   static const String verification = 'Verification';
+
+  /// The screen the replay modals log.
+  static const String replayModal = 'Replay modal';
+
+  /// The Showcase detail chain stops at this depth.
+  static const int maxShowcaseDepth = 5;
+
+  /// `Showcase detail` for the first screen of the chain, then
+  /// `Showcase detail 2` and so on up to [maxShowcaseDepth].
+  static String showcaseDetail(int depth) {
+    RangeError.checkValueInInterval(depth, 1, maxShowcaseDepth, 'depth');
+    return depth == 1 ? 'Showcase detail' : 'Showcase detail $depth';
+  }
+
   static const String screenViews = 'Screen Views';
   static const String gestures = 'Gestures';
 }

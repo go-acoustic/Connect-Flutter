@@ -17,15 +17,20 @@ void main() {
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   late List<MethodCall> pluginCalls;
+  late Set<String> failingMethods;
   String? launchProfile;
 
   setUp(() {
     pluginCalls = [];
+    failingMethods = {};
     launchProfile = null;
     messenger.setMockMethodCallHandler(
       const MethodChannel('connect_flutter_plugin'),
       (call) async {
         pluginCalls.add(call);
+        if (failingMethods.contains(call.method)) {
+          throw PlatformException(code: 'failed');
+        }
         // What the plugin's own calls expect back from a running SDK.
         return switch (call.method) {
           'getGlobalConfiguration' => '{}',
@@ -319,6 +324,477 @@ void main() {
     semantics.dispose();
   });
 
+  // Showcase and Verification are taller than the test screen, and the list
+  // builds only what is near the viewport.
+  Future<void> reveal(WidgetTester tester, String id) async {
+    await tester.scrollUntilVisible(
+      find.bySemanticsIdentifier(id),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> revealAndTap(WidgetTester tester, String id) async {
+    await reveal(tester, id);
+    await tapId(tester, id);
+  }
+
+  Future<void> openShowcase(WidgetTester tester) async {
+    await launch(tester);
+    await tapId(tester, SampleId.tabBehaviour);
+    await tapId(tester, SampleId.btnOpenShowcase);
+  }
+
+  Finder fieldWithId(String id) => find.descendant(
+    of: find.bySemanticsIdentifier(id),
+    matching: find.byType(EditableText),
+    matchRoot: true,
+  );
+
+  List<Object?> argumentsOf(String method) => [
+    for (final call in pluginCalls)
+      if (call.method == method) call.arguments,
+  ];
+
+  test('the Showcase contract values are byte-identical to SampleId.java and ScreenName.java', () {
+    expect(SampleId.btnShowcaseOpenDetail, 'btn_showcase_open_detail');
+    expect(SampleId.btnShowcaseTap, 'btn_showcase_tap');
+    expect(SampleId.txtShowcaseTaps, 'txt_showcase_taps');
+    expect(SampleId.fieldShowcaseNote, 'field_showcase_note');
+    expect(SampleId.fieldShowcaseSecret, 'field_showcase_secret');
+    expect(SampleId.btnSendCustomEvent, 'btn_send_custom_event');
+    expect(SampleId.txtCustomEventResult, 'txt_custom_event_result');
+    expect(SampleId.btnSendNestedSignal, 'btn_send_nested_signal');
+    expect(SampleId.btnSendFlatSignal, 'btn_send_flat_signal');
+    expect(SampleId.txtSignalResult, 'txt_signal_result');
+    expect(SampleId.btnShowcaseException, 'btn_showcase_exception');
+    expect(SampleId.txtShowcaseExceptionResult, 'txt_showcase_exception_result');
+    expect(SampleId.btnShowcaseDialog, 'btn_showcase_dialog');
+    expect(SampleId.txtShowcaseDialogResult, 'txt_showcase_dialog_result');
+    expect(SampleId.btnOpenReplayModalOpaque, 'btn_open_replay_modal_opaque');
+    expect(
+      SampleId.btnOpenReplayModalTransparent,
+      'btn_open_replay_modal_transparent',
+    );
+    expect(SampleId.fieldReplayModalNote, 'field_replay_modal_note');
+    expect(SampleId.btnReplayModalAction, 'btn_replay_modal_action');
+    expect(SampleId.btnCloseReplayModal, 'btn_close_replay_modal');
+    expect(SampleId.txtReplayModalResult, 'txt_replay_modal_result');
+    expect(SampleId.btnShowcasePushDetail, 'btn_showcase_push_detail');
+    expect(SampleId.btnShowcaseBack, 'btn_showcase_back');
+    expect(ScreenName.replayModal, 'Replay modal');
+    expect(ScreenName.maxShowcaseDepth, 5);
+    expect(
+      [for (var depth = 1; depth <= 5; depth++) ScreenName.showcaseDetail(depth)],
+      [
+        'Showcase detail',
+        'Showcase detail 2',
+        'Showcase detail 3',
+        'Showcase detail 4',
+        'Showcase detail 5',
+      ],
+    );
+    expect(() => ScreenName.showcaseDetail(0), throwsRangeError);
+    expect(() => ScreenName.showcaseDetail(6), throwsRangeError);
+  });
+
+  testWidgets('Showcase shows every Showcase id', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await openShowcase(tester);
+
+    for (final id in [
+      SampleId.btnShowcaseOpenDetail,
+      SampleId.btnShowcaseTap,
+      SampleId.txtShowcaseTaps,
+      SampleId.fieldShowcaseNote,
+      SampleId.fieldShowcaseSecret,
+      SampleId.btnSendCustomEvent,
+      SampleId.btnSendNestedSignal,
+      SampleId.btnSendFlatSignal,
+      SampleId.btnShowcaseException,
+      SampleId.btnShowcaseDialog,
+      SampleId.btnOpenReplayModalOpaque,
+      SampleId.btnOpenGestures,
+      SampleId.btnCaptureDisable,
+      SampleId.btnCaptureEnable,
+    ]) {
+      await reveal(tester, id);
+      expect(find.bySemanticsIdentifier(id), findsOneWidget, reason: id);
+    }
+    await tester.scrollUntilVisible(
+      find.bySemanticsIdentifier(SampleId.btnShowcaseDialog),
+      -200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tapId(tester, SampleId.btnShowcaseDialog);
+    expectIds([SampleId.btnShowcaseDialogOk, SampleId.btnShowcaseDialogCancel]);
+    semantics.dispose();
+  });
+
+  testWidgets('the tap counter counts the taps and prints the posted id', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await openShowcase(tester);
+
+    expect(labelOf(tester, SampleId.txtShowcaseTaps), startsWith('taps: 0 · '));
+    await revealAndTap(tester, SampleId.btnShowcaseTap);
+    pluginCalls.clear();
+    await tapId(tester, SampleId.btnShowcaseTap);
+    final postedId = (argumentsOf('gesture').last as Map)['id'];
+    expect(postedId, isNotEmpty);
+    expect(
+      labelOf(tester, SampleId.txtShowcaseTaps),
+      'taps: 2 · control id: $postedId',
+    );
+    semantics.dispose();
+  });
+
+  testWidgets('the note and secret fields take text under their ids', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await openShowcase(tester);
+
+    for (final (id, text) in [
+      (SampleId.fieldShowcaseNote, 'showcase-note-1'),
+      (SampleId.fieldShowcaseSecret, 'SECRET-31'),
+    ]) {
+      await reveal(tester, id);
+      expect(
+        tester.getSemantics(find.bySemanticsIdentifier(id)),
+        isSemantics(isTextField: true),
+        reason: id,
+      );
+      await tester.enterText(fieldWithId(id), text);
+      await tester.pumpAndSettle();
+      expect(find.text(text), findsOneWidget, reason: id);
+    }
+    semantics.dispose();
+  });
+
+  testWidgets('the custom event card sends demoCustomEvent', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await openShowcase(tester);
+    await reveal(tester, SampleId.btnSendCustomEvent);
+    expect(
+      find.bySemanticsIdentifier(SampleId.txtCustomEventResult),
+      findsNothing,
+    );
+
+    pluginCalls.clear();
+    await tapId(tester, SampleId.btnSendCustomEvent);
+    expect(
+      labelOf(tester, SampleId.txtCustomEventResult),
+      '✓ queued demoCustomEvent — read customEvent in the posted message',
+    );
+    expect(argumentsOf('customevent').single, {
+      'eventname': 'demoCustomEvent',
+      'loglevel': 1,
+      'data': {'tier': 'pro', 'isTrial': 'false', 'seats': '2'},
+    });
+
+    failingMethods.add('customevent');
+    await tapId(tester, SampleId.btnSendCustomEvent);
+    expect(
+      labelOf(tester, SampleId.txtCustomEventResult),
+      '✗ failed demoCustomEvent',
+    );
+    semantics.dispose();
+  });
+
+  testWidgets('the signal card sends the nested and the flat signal', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await openShowcase(tester);
+    await reveal(tester, SampleId.btnSendFlatSignal);
+    expect(find.bySemanticsIdentifier(SampleId.txtSignalResult), findsNothing);
+
+    const nested = {
+      'signalContent': {
+        'signalType': 'pageview',
+        'url': 'https://app.example.com/behaviour-demo',
+        'pageCategory': 'behaviour-demo',
+      },
+      'audience': [
+        {'name': 'Account Name', 'value': 'Acme Corp'},
+        {'name': 'Account ID', 'value': '4815162342'},
+      ],
+      'cart': {'items': 3, 'total': 24.99, 'coupon': null},
+    };
+    pluginCalls.clear();
+    await revealAndTap(tester, SampleId.btnSendNestedSignal);
+    expect(signalsLogged().single, nested);
+    expect(
+      labelOf(tester, SampleId.txtSignalResult),
+      '✓ nested — ${jsonEncode(nested)}',
+    );
+
+    pluginCalls.clear();
+    await revealAndTap(tester, SampleId.btnSendFlatSignal);
+    expect(signalsLogged().single, {
+      'signalType': 'pageview',
+      'pageCategory': 'behaviour-demo',
+    });
+    expect(
+      labelOf(tester, SampleId.txtSignalResult),
+      '✓ flat — {"signalType":"pageview","pageCategory":"behaviour-demo"}',
+    );
+    semantics.dispose();
+  });
+
+  testWidgets('the exception card logs a handled exception', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await openShowcase(tester);
+    await reveal(tester, SampleId.btnShowcaseException);
+    expect(
+      find.bySemanticsIdentifier(SampleId.txtShowcaseExceptionResult),
+      findsNothing,
+    );
+
+    pluginCalls.clear();
+    await tapId(tester, SampleId.btnShowcaseException);
+    expect(
+      labelOf(tester, SampleId.txtShowcaseExceptionResult),
+      '✓ queued exception "Showcase: handled exception"',
+    );
+    final exception = argumentsOf('exception').single as Map;
+    expect(exception['message'], 'Showcase: handled exception');
+    expect(exception['handled'], true);
+    expect(exception['stacktrace'], isNotEmpty);
+
+    failingMethods.add('exception');
+    await tapId(tester, SampleId.btnShowcaseException);
+    expect(
+      labelOf(tester, SampleId.txtShowcaseExceptionResult),
+      '✗ failed exception "Showcase: handled exception"',
+    );
+    semantics.dispose();
+  });
+
+  testWidgets('the dialog names the button pressed', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await openShowcase(tester);
+    await reveal(tester, SampleId.btnShowcaseDialog);
+    expect(
+      find.bySemanticsIdentifier(SampleId.txtShowcaseDialogResult),
+      findsNothing,
+    );
+
+    for (final (button, id) in [
+      ('Cancel', SampleId.btnShowcaseDialogCancel),
+      ('OK', SampleId.btnShowcaseDialogOk),
+    ]) {
+      await tapId(tester, SampleId.btnShowcaseDialog);
+      expect(find.text('Showcase dialog'), findsOneWidget);
+      expect(find.text('Pick a button — each press is logged.'), findsOneWidget);
+      expect(labelOf(tester, id), button);
+      await tester.tap(find.bySemanticsIdentifier(id));
+      await tester.pumpAndSettle();
+      expect(find.text('Showcase dialog'), findsNothing);
+      expect(
+        labelOf(tester, SampleId.txtShowcaseDialogResult),
+        '$button pressed',
+      );
+    }
+    semantics.dispose();
+  });
+
+  testWidgets('the detail chain loads to depth 5 and backs out to Showcase', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await openShowcase(tester);
+
+    pluginCalls.clear();
+    await revealAndTap(tester, SampleId.btnShowcaseOpenDetail);
+    for (var depth = 2; depth <= ScreenName.maxShowcaseDepth; depth++) {
+      await revealAndTap(tester, SampleId.btnShowcasePushDetail);
+    }
+    expect(screensLoaded(), [
+      for (var depth = 1; depth <= ScreenName.maxShowcaseDepth; depth++)
+        ScreenName.showcaseDetail(depth),
+    ]);
+
+    // At the cap the push button stays and pushes nothing.
+    pluginCalls.clear();
+    await tapId(tester, SampleId.btnShowcasePushDetail);
+    expect(screensLoaded(), isEmpty);
+    expect(find.text('Chain limit reached'), findsOneWidget);
+
+    for (var depth = ScreenName.maxShowcaseDepth; depth > 0; depth--) {
+      expect(find.text(ScreenName.showcaseDetail(depth)), findsWidgets);
+      await revealAndTap(tester, SampleId.btnShowcaseBack);
+    }
+    expect(
+      find.bySemanticsIdentifier(SampleId.btnShowcaseOpenDetail),
+      findsOneWidget,
+    );
+    semantics.dispose();
+  });
+
+  testWidgets('Showcase opens the opaque replay modal', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await openShowcase(tester);
+    await reveal(tester, SampleId.btnOpenReplayModalOpaque);
+
+    pluginCalls.clear();
+    await tapId(tester, SampleId.btnOpenReplayModalOpaque);
+    expect(screensLoaded(), [ScreenName.replayModal]);
+    expect(
+      find.bySemanticsIdentifier(SampleId.btnShowcaseOpenDetail),
+      findsNothing,
+    );
+    await tapId(tester, SampleId.btnCloseReplayModal);
+    expect(
+      find.bySemanticsIdentifier(SampleId.btnOpenReplayModalOpaque),
+      findsOneWidget,
+    );
+    semantics.dispose();
+  });
+
+  testWidgets('Showcase keeps the taps and the typed note across a scroll', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await openShowcase(tester);
+    await revealAndTap(tester, SampleId.btnShowcaseTap);
+    await reveal(tester, SampleId.fieldShowcaseNote);
+    await tester.enterText(fieldWithId(SampleId.fieldShowcaseNote), 'kept-1');
+    // A focused field keeps its list item alive on its own.
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+
+    await reveal(tester, SampleId.btnCaptureEnable);
+    await tester.scrollUntilVisible(
+      find.bySemanticsIdentifier(SampleId.txtShowcaseTaps),
+      -200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(labelOf(tester, SampleId.txtShowcaseTaps), startsWith('taps: 1 · '));
+    expect(find.text('kept-1'), findsOneWidget);
+    semantics.dispose();
+  });
+
+  testWidgets('Showcase opens Gestures and backs out to Showcase', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await openShowcase(tester);
+
+    pluginCalls.clear();
+    await revealAndTap(tester, SampleId.btnOpenGestures);
+    expect(screensLoaded(), [ScreenName.gestures]);
+    expect(labelOf(tester, SampleId.txtGesturesLast), 'Last gesture: none');
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(
+      find.bySemanticsIdentifier(SampleId.btnOpenGestures),
+      findsOneWidget,
+    );
+    semantics.dispose();
+  });
+
+  testWidgets('Showcase capture control says the plugin has no disable or enable', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await openShowcase(tester);
+    await reveal(tester, SampleId.btnCaptureEnable);
+    expect(find.bySemanticsIdentifier(SampleId.txtCaptureState), findsNothing);
+
+    pluginCalls.clear();
+    await tapId(tester, SampleId.btnCaptureDisable);
+    expect(
+      labelOf(tester, SampleId.txtCaptureState),
+      startsWith('disable() unavailable'),
+    );
+    await tapId(tester, SampleId.btnCaptureEnable);
+    expect(
+      labelOf(tester, SampleId.txtCaptureState),
+      startsWith('enable() unavailable'),
+    );
+    expect(
+      pluginCalls.where((call) => call.method.contains('able')),
+      isEmpty,
+    );
+    semantics.dispose();
+  });
+
+  testWidgets('Verification sends the custom event and the nested signal', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await launch(tester);
+    await tapId(tester, SampleId.tabBehaviour);
+    await tapId(tester, SampleId.btnOpenVerification);
+
+    pluginCalls.clear();
+    await revealAndTap(tester, SampleId.btnSendCustomEvent);
+    expect(
+      labelOf(tester, SampleId.txtCustomEventResult),
+      startsWith('✓ queued demoCustomEvent'),
+    );
+    await revealAndTap(tester, SampleId.btnSendNestedSignal);
+    expect(labelOf(tester, SampleId.txtSignalResult), startsWith('✓ nested — '));
+    expect(argumentsOf('customevent'), hasLength(1));
+    expect(signalsLogged(), hasLength(1));
+    semantics.dispose();
+  });
+
+  testWidgets('Verification opens both replay modals with their ids', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await launch(tester);
+    await tapId(tester, SampleId.tabBehaviour);
+    await tapId(tester, SampleId.btnOpenVerification);
+
+    for (final (id, note, transparent) in [
+      (SampleId.btnOpenReplayModalOpaque, 'opaque-note', false),
+      (SampleId.btnOpenReplayModalTransparent, 'transparent-note', true),
+    ]) {
+      await reveal(tester, id);
+      pluginCalls.clear();
+      await tapId(tester, id);
+      expect(screensLoaded(), [ScreenName.replayModal], reason: id);
+      // Only the transparent modal keeps Verification on stage beneath it.
+      expect(
+        find.text('Open modal'),
+        transparent ? findsWidgets : findsNothing,
+        reason: id,
+      );
+      for (final control in [
+        SampleId.fieldReplayModalNote,
+        SampleId.btnReplayModalAction,
+        SampleId.btnCloseReplayModal,
+      ]) {
+        expect(find.bySemanticsIdentifier(control), findsOneWidget);
+      }
+      expect(
+        labelOf(tester, SampleId.txtReplayModalResult),
+        'Note: — · Primary action taps: 0',
+      );
+
+      await tester.enterText(fieldWithId(SampleId.fieldReplayModalNote), note);
+      await tester.pumpAndSettle();
+      await tapId(tester, SampleId.btnReplayModalAction);
+      expect(
+        labelOf(tester, SampleId.txtReplayModalResult),
+        'Note: $note · Primary action taps: 1',
+      );
+
+      await tapId(tester, SampleId.btnCloseReplayModal);
+      expect(find.bySemanticsIdentifier(SampleId.txtReplayModalResult), findsNothing);
+      expect(find.bySemanticsIdentifier(id), findsOneWidget);
+    }
+    semantics.dispose();
+  });
+
   test('the S3 contract values are byte-identical to SampleId.java and ScreenName.java', () {
     expect(SampleId.btnCaptureDisable, 'btn_capture_disable');
     expect(SampleId.btnCaptureEnable, 'btn_capture_enable');
@@ -532,10 +1008,8 @@ void main() {
 
   testWidgets('Gestures names the last gesture on each target', (tester) async {
     final semantics = tester.ensureSemantics();
-    await launch(tester);
-    await tapId(tester, SampleId.tabBehaviour);
-    await tapId(tester, SampleId.btnOpenShowcase);
-    await tapId(tester, SampleId.btnOpenGestures);
+    await openShowcase(tester);
+    await revealAndTap(tester, SampleId.btnOpenGestures);
 
     expectIds([
       SampleId.gestureLongPress,
