@@ -32,7 +32,7 @@ source 'https://cdn.cocoapods.org/'
 Keep the Acoustic repo first, so CocoaPods prefers it if both sources carry the same version. Declaring any source disables the CocoaPods CDN default, so keep the second line. Then run `pod install` in `ios/`: CocoaPods clones the Acoustic repo on that first install, with no `pod repo add` step. It does not refresh the clone afterwards, so run `pod install --repo-update` when you update to a newer Connect SDK version. Existing installs keep working without the change, but they cannot update to Connect SDK versions released after 2 December 2026.
 
 ## Build the sample app
-Example sample app files you can use to build to view quick example implementations of all core functionalities are provided with the plugin. To start working with the example files, refer to [Build the sample app](https://developer.goacoustic.com/acoustic-connect/docs/build-a-sample-flutter-app-to-evaluate-the-connect-sdk).
+The sample app is `example/connect_sample` in the [Connect-Flutter repository](https://github.com/go-acoustic/Connect-Flutter/tree/main/example/connect_sample). It is not part of the package published on pub.dev. It shows the core functionality (identity, Showcase and Verification screens) and depends on the plugin by path. To build it, run `flutter pub get` and `flutter run` in `example/connect_sample`, and set your app key and post URL in its `ConnectConfig.json`. For a walkthrough, refer to [Build the sample app](https://developer.goacoustic.com/acoustic-connect/docs/build-a-sample-flutter-app-to-evaluate-the-connect-sdk).
 
 ## Logging Configuration
 

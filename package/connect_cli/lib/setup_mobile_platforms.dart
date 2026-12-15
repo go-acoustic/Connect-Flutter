@@ -59,7 +59,16 @@ class SetupMobilePlatforms {
 
   void updateBuildGradle(String androidBuildGradle) {
     String content = File(androidBuildGradle).readAsStringSync();
-    content = content.replaceFirst(RegExp(r'flutter\.minSdkVersion'), '21');
+    content = content.replaceFirstMapped(
+      RegExp(
+        r'^([ \t]*)(minSdkVersion|minSdk)(\s*=\s*|[ \t]+)(flutter\.minSdkVersion|\d+)',
+        multiLine: true,
+      ),
+      (m) {
+        final value = int.tryParse(m[4]!);
+        return value != null && value >= 26 ? m[0]! : '${m[1]}${m[2]}${m[3]}26';
+      },
+    );
     File(androidBuildGradle).writeAsStringSync(content);
   }
 }

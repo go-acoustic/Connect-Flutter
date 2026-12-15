@@ -18,7 +18,7 @@ void main(List<String> arguments) async {
 
   // For test only
   // String currentProjectDir =
-  //     "/Users/changjieyang/developer/Acoustic/Connect-Flutter-beta/example/gallery";
+  //     "/Users/changjieyang/developer/Acoustic/Connect-Flutter-beta/example/connect_sample";
 
   String currentProjectDir = Directory.current.path;
   String pluginRoot = connect_cli.getPluginPath(currentProjectDir);

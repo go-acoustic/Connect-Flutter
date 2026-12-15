@@ -8,10 +8,6 @@ analyzer:
     - scripts/**
     # Separate Dart package with its own pubspec.
     - package/**
-    # Legacy examples; this exclusion goes away when they are deleted (step L1).
-    - example/gallery/**
-    - example/gallery_app_clean/**
-    - example/navigation_and_routing/**
     - build/**
     - android/**
     - ios/**
