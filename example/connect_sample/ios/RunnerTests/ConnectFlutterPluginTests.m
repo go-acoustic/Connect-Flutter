@@ -1,0 +1,652 @@
+//
+// Copyright (C) 2026 Acoustic, L.P. All rights reserved.
+//
+// NOTICE: This file contains material that is confidential and proprietary to
+// Acoustic, L.P. and/or other developers. No license is granted under any intellectual or
+// industrial property rights of Acoustic, L.P. except as may be provided in an agreement with
+// Acoustic, L.P. Any unauthorized copying or distribution of content from this file is
+// prohibited.
+//
+
+@import XCTest;
+@import Flutter;
+@import connect_flutter_plugin;
+#import <objc/runtime.h>
+
+/**
+ * Behavioural contract of ConnectFlutterPlugin -handleMethodCall:result:, the safety net for the
+ * Swift rewrite (CA-137704). Each of the 23 dispatch cases and the not-implemented fallback has a
+ * test. A test asserts what the FlutterResult receives and, for the logging cases, what the plugin
+ * hands to the Connect SDK.
+ *
+ * The plugin uses the SDK's singletons and has no seam for a fake, so the real plugin runs against
+ * the real SDK inside the Runner host app. The ConnectCustomEvent logging methods the plugin calls
+ * are replaced for the whole class: each call is recorded and returns YES without reaching the SDK.
+ * The host app's own plugin instance also runs while the tests do, so a test finds its own calls by
+ * the values it sent, never by counting.
+ *
+ * Method names are the ones the Dart side sends (lib/connect_flutter_plugin.dart); the plugin
+ * matches them case-insensitively.
+ */
+@interface ConnectFlutterPluginTests : XCTestCase
+@property (nonatomic, strong) ConnectFlutterPlugin *plugin;
+@end
+
+static NSMutableArray<NSDictionary *> *sCalls;
+static NSMutableDictionary<NSString *, NSValue *> *sOriginalImps;
+
+static void RecordCall(NSString *selector, NSArray *arguments) {
+    @synchronized (sCalls) {
+        [sCalls addObject:@{@"selector": selector, @"arguments": arguments}];
+    }
+}
+
+static void StubCustomEventMethod(SEL selector, id block) {
+    Method method = class_getInstanceMethod([ConnectCustomEvent class], selector);
+    NSCAssert(method != NULL, @"ConnectCustomEvent has no %@", NSStringFromSelector(selector));
+    IMP original = method_setImplementation(method, imp_implementationWithBlock(block));
+    sOriginalImps[NSStringFromSelector(selector)] = [NSValue valueWithPointer:(const void *)original];
+}
+
+static id OrNull(id value) {
+    return value ?: [NSNull null];
+}
+
+@implementation ConnectFlutterPluginTests
+
+#pragma mark - Fixture
+
++ (void)setUp {
+    [super setUp];
+    sCalls = [NSMutableArray array];
+    sOriginalImps = [NSMutableDictionary dictionary];
+
+    StubCustomEventMethod(@selector(logJSONMessagePayloadStr:), ^BOOL(id me, NSString *payload) {
+        RecordCall(@"logJSONMessagePayloadStr:", @[OrNull(payload)]);
+        return YES;
+    });
+    StubCustomEventMethod(@selector(logEvent:values:level:), ^BOOL(id me, NSString *name, NSDictionary *values, kConnectMonitoringLevelType level) {
+        RecordCall(@"logEvent:values:level:", @[OrNull(name), OrNull(values), @(level)]);
+        return YES;
+    });
+    StubCustomEventMethod(@selector(logSignal:), ^BOOL(id me, NSDictionary *values) {
+        RecordCall(@"logSignal:", @[OrNull(values)]);
+        return YES;
+    });
+    StubCustomEventMethod(@selector(logSignal:level:), ^BOOL(id me, NSDictionary *values, kConnectMonitoringLevelType level) {
+        RecordCall(@"logSignal:level:", @[OrNull(values), @(level)]);
+        return YES;
+    });
+    StubCustomEventMethod(@selector(logScreenViewContext:withClass:applicationContext:referrer:), ^BOOL(id me, NSString *name, NSString *cls, ConnectScreenViewType type, NSString *referrer) {
+        RecordCall(@"logScreenViewContext:withClass:applicationContext:referrer:", @[OrNull(name), OrNull(cls), @(type), OrNull(referrer)]);
+        return YES;
+    });
+    StubCustomEventMethod(@selector(logScreenViewPageName:), ^BOOL(id me, NSString *name) {
+        RecordCall(@"logScreenViewPageName:", @[OrNull(name)]);
+        return YES;
+    });
+    StubCustomEventMethod(@selector(logScreenLayoutWithViewController:andName:), ^BOOL(id me, UIViewController *controller, NSString *name) {
+        RecordCall(@"logScreenLayoutWithViewController:andName:", @[OrNull(controller), OrNull(name)]);
+        return YES;
+    });
+    StubCustomEventMethod(@selector(logScreenLayoutWithViewController:andDelay:andName:), ^BOOL(id me, UIViewController *controller, CGFloat delay, NSString *name) {
+        RecordCall(@"logScreenLayoutWithViewController:andDelay:andName:", @[OrNull(controller), @(delay), OrNull(name)]);
+        return YES;
+    });
+}
+
++ (void)tearDown {
+    [sOriginalImps enumerateKeysAndObjectsUsingBlock:^(NSString *selector, NSValue *imp, BOOL *stop) {
+        Method method = class_getInstanceMethod([ConnectCustomEvent class], NSSelectorFromString(selector));
+        method_setImplementation(method, (IMP)imp.pointerValue);
+    }];
+    [super tearDown];
+}
+
+- (void)setUp {
+    [super setUp];
+    @synchronized (sCalls) {
+        [sCalls removeAllObjects];
+    }
+    // -init reads ConnectResources.bundle (copied into Runner.app by the AcousticConnect pod) and
+    // the plugin's AcousticConnectConfig.bundle; the SDK is already enabled by the host app's plugin.
+    self.plugin = [[ConnectFlutterPlugin alloc] init];
+    XCTAssertNotNil(self.plugin);
+}
+
+- (void)tearDown {
+    self.plugin = nil;
+    [super tearDown];
+}
+
+#pragma mark - Helpers
+
+/**
+ * Invokes a dispatch case and returns the value given to the FlutterResult. Every case answers
+ * synchronously (the deferred cases answer nil before their queued work runs), so the result is
+ * checked right after the call; a sentinel tells a nil result from no result.
+ */
+- (id)invoke:(NSString *)method arguments:(id)arguments {
+    id result = [self invokeAllowingNoResult:method arguments:arguments];
+    XCTAssertNotEqual(result, [self notCalled], @"FlutterResult was not invoked for '%@'", method);
+    return result == [self notCalled] ? nil : result;
+}
+
+- (id)notCalled {
+    static NSObject *notCalled;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ notCalled = [NSObject new]; });
+    return notCalled;
+}
+
+- (id)invokeAllowingNoResult:(NSString *)method arguments:(id)arguments {
+    FlutterMethodCall *call = [FlutterMethodCall methodCallWithMethodName:method arguments:arguments];
+    __block id captured = [self notCalled];
+    XCTAssertNoThrow([self.plugin handleMethodCall:call result:^(id _Nullable r) {
+        captured = r;
+    }], @"Dispatch of '%@' must not throw", method);
+    return captured;
+}
+
+- (NSArray<NSDictionary *> *)callsTo:(NSString *)selector {
+    @synchronized (sCalls) {
+        return [sCalls filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"selector == %@", selector]];
+    }
+}
+
+- (NSArray *)argumentsOfCallTo:(NSString *)selector matching:(BOOL (^)(NSArray *arguments))match {
+    for (NSDictionary *call in [self callsTo:selector]) {
+        if (match(call[@"arguments"])) {
+            return call[@"arguments"];
+        }
+    }
+    return nil;
+}
+
+/** The JSON messages given to logJSONMessagePayloadStr: with this message type. */
+- (NSArray<NSDictionary *> *)messagesOfType:(NSInteger)type {
+    NSMutableArray *messages = [NSMutableArray array];
+    for (NSDictionary *call in [self callsTo:@"logJSONMessagePayloadStr:"]) {
+        NSData *data = [call[@"arguments"][0] dataUsingEncoding:NSUTF8StringEncoding];
+        NSDictionary *json = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+        if ([json isKindOfClass:[NSDictionary class]] && [json[@"type"] integerValue] == type) {
+            [messages addObject:json];
+        }
+    }
+    return messages;
+}
+
+- (NSDictionary *)messageOfType:(NSInteger)type matching:(BOOL (^)(NSDictionary *message))match {
+    for (NSDictionary *message in [self messagesOfType:type]) {
+        if (match(message)) {
+            return message;
+        }
+    }
+    return nil;
+}
+
+/** Waits for work the plugin queues on the main queue (logScreenLayout) to reach the SDK. */
+- (NSArray *)waitForCallTo:(NSString *)selector matching:(BOOL (^)(NSArray *arguments))match {
+    __block NSArray *found = nil;
+    NSPredicate *predicate = [NSPredicate predicateWithBlock:^BOOL(id object, NSDictionary *bindings) {
+        for (NSDictionary *call in [self callsTo:selector]) {
+            if (match(call[@"arguments"])) {
+                found = call[@"arguments"];
+                return YES;
+            }
+        }
+        return NO;
+    }];
+    XCTNSPredicateExpectation *expectation = [[XCTNSPredicateExpectation alloc] initWithPredicate:predicate object:nil];
+    [self waitForExpectations:@[expectation] timeout:10];
+    return found;
+}
+
+/** A file of the SDK's ConnectResources.bundle, which the AcousticConnect pod copies into Runner.app. */
+- (NSString *)connectResource:(NSString *)name ofType:(NSString *)type {
+    NSBundle *resources = [NSBundle bundleWithPath:[[NSBundle mainBundle] pathForResource:@"ConnectResources" ofType:@"bundle"]];
+    NSString *path = [resources pathForResource:name ofType:type];
+    XCTAssertNotNil(path, @"ConnectResources.bundle has no %@.%@", name, type);
+    return path;
+}
+
+- (id)connectJSONResource:(NSString *)name {
+    NSData *data = [NSData dataWithContentsOfFile:[self connectResource:name ofType:@"json"]];
+    return data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+}
+
+- (NSString *)uniqueName:(NSString *)prefix {
+    return [NSString stringWithFormat:@"%@-%@", prefix, [NSUUID UUID].UUIDString];
+}
+
+#pragma mark - Getters
+
+- (void)testGetPlatformVersion_returnsIOSAndTheSystemVersion {
+    id result = [self invoke:@"getPlatformVersion" arguments:nil];
+
+    NSString *expected = [@"iOS " stringByAppendingString:[UIDevice currentDevice].systemVersion];
+    XCTAssertEqualObjects(result, expected);
+}
+
+- (void)testMethodNames_matchCaseInsensitively {
+    id result = [self invoke:@"GETPLATFORMVERSION" arguments:nil];
+
+    XCTAssertTrue([result isKindOfClass:[NSString class]] && [result hasPrefix:@"iOS "], @"got %@", result);
+}
+
+- (void)testGetConnectVersion_returnsLibraryVersionOfTheAdvancedConfig {
+    id result = [self invoke:@"getConnectVersion" arguments:nil];
+
+    NSString *expected = [self connectJSONResource:@"ConnectAdvancedConfig"][@"LibraryVersion"];
+    XCTAssertNotNil(expected);
+    XCTAssertEqualObjects(result, expected);
+}
+
+- (void)testGetConnectSessionId_returnsTheSDKSessionId {
+    id result = [self invoke:@"getConnectSessionId" arguments:nil];
+
+    XCTAssertEqualObjects(result, [[ConnectApplicationHelper sharedInstance] currentSessionId]);
+}
+
+- (void)testGetAppKey_returnsAppKeyOfTheBasicConfigPlist {
+    id result = [self invoke:@"getAppKey" arguments:nil];
+
+    // The SDK's bundled ConnectBasicConfig.plist, not the app's ConnectConfig.json.
+    NSDictionary *basicConfig = [NSDictionary dictionaryWithContentsOfFile:[self connectResource:@"ConnectBasicConfig" ofType:@"plist"]];
+    XCTAssertNotNil(basicConfig[@"AppKey"]);
+    XCTAssertEqualObjects(result, basicConfig[@"AppKey"]);
+}
+
+- (void)testGetGlobalConfiguration_returnsAutoLayoutOfTheLayoutConfigAsJSON {
+    id result = [self invoke:@"getGlobalConfiguration" arguments:nil];
+
+    XCTAssertTrue([result isKindOfClass:[NSString class]], @"got %@", [result class]);
+    id parsed = [NSJSONSerialization JSONObjectWithData:[result dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
+    NSDictionary *expected = [self connectJSONResource:@"ConnectLayoutConfig"][@"AutoLayout"];
+    XCTAssertNotNil(expected);
+    XCTAssertEqualObjects(parsed, expected);
+}
+
+#pragma mark - Loggers that answer nil
+
+- (void)testSetEnv_returnsNil {
+    id result = [self invoke:@"setenv" arguments:@{@"screenw": @1170, @"screenh": @2532}];
+
+    XCTAssertNil(result);
+}
+
+- (void)testPointerEvent_returnsNil {
+    NSDictionary *args = @{
+        @"action": @"DOWN",
+        @"position": @{@"dx": @10.0, @"dy": @20.0},
+        @"pressure": @1.0,
+        @"kind": @0,
+        @"timestamp": @"1000",
+    };
+
+    id result = [self invoke:@"pointerEvent" arguments:args];
+
+    // The plugin logs nothing for a pointer event; it keeps the event for the next gesture
+    // message (its down time and the last UP event), which this test host cannot observe.
+    XCTAssertNil(result);
+}
+
+// gesture and screenView queue their work on a background queue, and that work starts with a
+// screenshot that does not complete in this test host (the host app's own screen views stall the
+// same way), so these tests check only the answer, as PR 36 did. Gap for the Swift rewrite: no
+// test here shows that either case reaches the SDK.
+
+- (void)testGesture_returnsNil {
+    NSDictionary *args = @{
+        @"tlType": @"tap",
+        @"id": @"widget-1",
+        @"target": @"Button(tap)",
+        @"data": [NSNull null],
+        @"layoutParameters": @[],
+    };
+
+    id result = [self invoke:@"gesture" arguments:args];
+
+    XCTAssertNil(result, @"gesture answers before its queued work runs");
+}
+
+- (void)testScreenView_returnsNil {
+    NSDictionary *args = @{
+        @"tlType": @"LOAD",
+        @"logicalPageName": @"HomePage",
+        @"layoutParameters": @[],
+    };
+
+    id result = [self invoke:@"screenview" arguments:args];
+
+    XCTAssertNil(result, @"screenView answers before its delayed work runs");
+}
+
+- (void)testLogScreenLayout_withoutDelay_logsPageNameAndLayout {
+    NSString *page = [self uniqueName:@"HomePage"];
+
+    id result = [self invoke:@"logScreenLayout" arguments:@{@"tlType": @"layout", @"name": page}];
+
+    XCTAssertNil(result);
+    XCTAssertNotNil([self waitForCallTo:@"logScreenViewPageName:" matching:^BOOL(NSArray *a) {
+        return [a[0] isEqual:page];
+    }]);
+    XCTAssertNotNil([self waitForCallTo:@"logScreenLayoutWithViewController:andName:" matching:^BOOL(NSArray *a) {
+        return [a[1] isEqual:page];
+    }]);
+}
+
+- (void)testLogScreenLayout_withDelay_logsLayoutAfterHalfASecond {
+    NSString *page = [self uniqueName:@"HomePage"];
+
+    // A third argument is read as the delay; any delay above 0 becomes 0.5 s.
+    id result = [self invoke:@"logScreenLayout" arguments:@{@"tlType": @"layout", @"name": page, @"delay": @3}];
+
+    XCTAssertNil(result);
+    NSArray *call = [self waitForCallTo:@"logScreenLayoutWithViewController:andDelay:andName:" matching:^BOOL(NSArray *a) {
+        return [a[2] isEqual:page];
+    }];
+    XCTAssertEqualWithAccuracy([call[1] doubleValue], 0.5, 0.0001);
+}
+
+- (void)testLogScreenViewContextUnload_logsAnUnloadWithFlutterClass {
+    NSString *page = [self uniqueName:@"HomePage"];
+
+    id result = [self invoke:@"logScreenViewContextUnLoad" arguments:@{@"name": page, @"referrer": @"LaunchPage"}];
+
+    XCTAssertNil(result);
+    NSArray *call = [self argumentsOfCallTo:@"logScreenViewContext:withClass:applicationContext:referrer:" matching:^BOOL(NSArray *a) {
+        return [a[0] isEqual:page];
+    }];
+    XCTAssertNotNil(call);
+    XCTAssertEqualObjects(call[1], ([NSString stringWithFormat:@"Flutter_%@", page]));
+    XCTAssertEqualObjects(call[2], @(ConnectScreenViewTypeUnload));
+    XCTAssertEqualObjects(call[3], @"LaunchPage");
+}
+
+- (void)testException_logsATypeSixMessage {
+    NSString *name = [self uniqueName:@"FormatException"];
+    NSDictionary *args = @{
+        @"name": name,
+        @"message": @"Unexpected token",
+        @"stacktrace": @"#0 main\n#1 run",
+        @"handled": @NO,
+    };
+
+    id result = [self invoke:@"exception" arguments:args];
+
+    XCTAssertNil(result);
+    NSDictionary *message = [self messageOfType:6 matching:^BOOL(NSDictionary *m) {
+        return [m[@"exception"][@"name"] isEqual:name];
+    }];
+    XCTAssertEqualObjects(message[@"exception"][@"description"], @"Unexpected token");
+    XCTAssertEqualObjects(message[@"exception"][@"stacktrace"], @"#0 main\n#1 run");
+    XCTAssertEqualObjects(message[@"exception"][@"unhandled"], @YES, @"unhandled is the negation of handled");
+}
+
+- (void)testConnection_logsATypeThreeMessageWithNumbers {
+    NSString *url = [NSString stringWithFormat:@"https://example.com/%@", [NSUUID UUID].UUIDString];
+    NSDictionary *args = @{
+        @"url": url,
+        @"statusCode": @"200",
+        @"responseDataSize": @"1024",
+        @"initTime": @"1000",
+        @"loadTime": @"1200",
+        @"responseTime": @"1100",
+        @"description": @"OK",
+    };
+
+    id result = [self invoke:@"connection" arguments:args];
+
+    XCTAssertNil(result);
+    NSDictionary *connection = [self messageOfType:3 matching:^BOOL(NSDictionary *m) {
+        return [m[@"connection"][@"url"] isEqual:url];
+    }][@"connection"];
+    XCTAssertEqualObjects(connection[@"statusCode"], @200);
+    XCTAssertEqualObjects(connection[@"responseDataSize"], @1024);
+    XCTAssertEqualObjects(connection[@"initTime"], @1000);
+    XCTAssertEqualObjects(connection[@"loadTime"], @1200);
+    XCTAssertEqualObjects(connection[@"responseTime"], @1100);
+    XCTAssertEqualObjects(connection[@"description"], @"OK");
+}
+
+- (void)testCustomEvent_withoutLogLevel_logsATypeFiveMessage {
+    NSString *name = [self uniqueName:@"checkout"];
+
+    id result = [self invoke:@"customevent" arguments:@{@"eventname": name, @"loglevel": [NSNull null], @"data": @{@"orderId": @"145667"}}];
+
+    XCTAssertNil(result);
+    NSDictionary *message = [self messageOfType:5 matching:^BOOL(NSDictionary *m) {
+        return [m[@"customData"][@"name"] isEqual:name];
+    }];
+    XCTAssertEqualObjects(message[@"customData"][@"data"], @{@"orderId": @"145667"});
+}
+
+- (void)testCustomEvent_withLogLevel_callsLogEventWithThatLevel {
+    NSString *name = [self uniqueName:@"checkout"];
+
+    id result = [self invoke:@"customevent" arguments:@{@"eventname": name, @"loglevel": @2, @"data": @{@"orderId": @"145667"}}];
+
+    XCTAssertNil(result);
+    NSArray *call = [self argumentsOfCallTo:@"logEvent:values:level:" matching:^BOOL(NSArray *a) {
+        return [a[0] isEqual:name];
+    }];
+    XCTAssertNotNil(call);
+    XCTAssertEqualObjects(call[1], @{@"orderId": @"145667"});
+    XCTAssertEqualObjects(call[2], @2);
+}
+
+- (void)testLogSignal_withoutLogLevel_callsLogSignal {
+    NSDictionary *data = @{@"behaviorType": [self uniqueName:@"orderConfirmation"]};
+
+    id result = [self invoke:@"logSignal" arguments:@{@"loglevel": [NSNull null], @"data": data}];
+
+    XCTAssertNil(result);
+    XCTAssertNotNil([self argumentsOfCallTo:@"logSignal:" matching:^BOOL(NSArray *a) {
+        return [a isEqual:@[data]];
+    }]);
+}
+
+- (void)testLogSignal_withLogLevel_callsLogSignalWithThatLevel {
+    NSDictionary *data = @{@"behaviorType": [self uniqueName:@"orderConfirmation"]};
+
+    id result = [self invoke:@"logSignal" arguments:@{@"loglevel": @1, @"data": data}];
+
+    XCTAssertNil(result);
+    XCTAssertNotNil([self argumentsOfCallTo:@"logSignal:level:" matching:^BOOL(NSArray *a) {
+        return [a isEqual:(@[data, @1])];
+    }]);
+}
+
+- (void)testFocusChanged_logsATypeFourMessage {
+    NSString *widget = [self uniqueName:@"field"];
+
+    id inResult = [self invoke:@"focuschanged" arguments:@{@"widgetId": widget, @"x": @"1.0", @"y": @"2.0", @"focused": @"true"}];
+    id outResult = [self invoke:@"focuschanged" arguments:@{@"widgetId": widget, @"x": @"1.0", @"y": @"2.0", @"focused": @"false"}];
+
+    XCTAssertNil(inResult);
+    XCTAssertNil(outResult);
+    NSArray *types = [[self messagesOfType:4] filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"event.tlType == %@", widget]];
+    XCTAssertEqualObjects([types valueForKeyPath:@"event.type"], (@[@"OnFocusChange_In", @"OnFocusChange_Out"]));
+    XCTAssertEqualObjects([types valueForKeyPath:@"event.tlEvent"], (@[@"textChange", @"textChange"]));
+}
+
+#pragma mark - Performance (answers the SDK's BOOL)
+
+- (void)testLogPerformanceEvent_logsATypeSevenMessageAndAnswersTheSDKResult {
+    NSDictionary *args = @{
+        @"navigationType": @"0",
+        @"redirectCount": @"3",
+        @"navigationStart": @"1000",
+        @"unloadEventStart": @"0",
+        @"unloadEventEnd": @"0",
+        @"redirectStart": @"0",
+        @"redirectEnd": @"0",
+        @"loadEventStart": @"1100",
+        @"loadEventEnd": @"1234567",
+    };
+
+    id result = [self invoke:@"logPerformanceEvent" arguments:args];
+
+    XCTAssertEqualObjects(result, @YES, @"the logJSONMessagePayloadStr: answer, which the stub sets to YES");
+    NSDictionary *performance = [self messageOfType:7 matching:^BOOL(NSDictionary *m) {
+        return [m[@"performance"][@"timing"][@"loadEventEnd"] isEqual:@1234567];
+    }][@"performance"];
+    XCTAssertEqualObjects(performance[@"navigation"], (@{@"type": @"NAVIGATE", @"redirectCount": @3}));
+    XCTAssertEqualObjects(performance[@"timing"][@"navigationStart"], @1000);
+    XCTAssertEqualObjects(performance[@"timing"][@"fetchStart"], @(-1));
+}
+
+#pragma mark - Configuration items
+
+// Keys of their own, so the SDK settings the host app uses are left as they were.
+
+- (void)testSetAndGetBooleanConfigItem_roundTripThroughTealeafModule {
+    for (NSNumber *value in @[@NO, @YES]) {
+        id set = [self invoke:@"setBooleanConfigItemForKey" arguments:@{@"key": @"F6TestBoolItem", @"value": value, @"moduleName": @"Tealeaf"}];
+        // "Tealeaf" is the plugin's alias for the SDK's TLFCoreModule.
+        id get = [self invoke:@"getBooleanConfigItemForKey" arguments:@{@"key": @"F6TestBoolItem", @"moduleName": @"TLFCoreModule"}];
+
+        XCTAssertEqualObjects(set, @YES);
+        XCTAssertEqualObjects(get, value);
+    }
+}
+
+- (void)testSetAndGetStringConfigItem_roundTrip {
+    NSString *value = [NSString stringWithFormat:@"10.0.%u.1", arc4random_uniform(200)];
+
+    id set = [self invoke:@"setStringItemForKey" arguments:@{@"key": @"F6TestStringItem", @"value": value, @"moduleName": @"Tealeaf"}];
+    id get = [self invoke:@"getStringItemForKey" arguments:@{@"key": @"F6TestStringItem", @"moduleName": @"Tealeaf", @"theDefault": @""}];
+
+    XCTAssertEqualObjects(set, @YES);
+    XCTAssertEqualObjects(get, value);
+}
+
+- (void)testSetAndGetNumberConfigItem_roundTrip {
+    NSNumber *value = @(1000 + arc4random_uniform(1000));
+
+    id set = [self invoke:@"setNumberItemForKey" arguments:@{@"key": @"F6TestNumberItem", @"value": value, @"moduleName": @"Tealeaf"}];
+    id get = [self invoke:@"getNumberItemForKey" arguments:@{@"key": @"F6TestNumberItem", @"moduleName": @"Tealeaf", @"theDefault": @0}];
+
+    XCTAssertEqualObjects(set, @YES);
+    XCTAssertEqualObjects(get, value);
+}
+
+- (void)testGetStringConfigItem_nonStringJSONValue_answersItAsJSONText {
+    [self invoke:@"setStringItemForKey" arguments:@{@"key": @"F6JsonItem", @"value": @{@"a": @[@1, @2]}, @"moduleName": @"Tealeaf"}];
+
+    id result = [self invoke:@"getStringItemForKey" arguments:@{@"key": @"F6JsonItem", @"moduleName": @"Tealeaf", @"theDefault": @""}];
+
+    XCTAssertEqualObjects(result, @"{\"a\":[1,2]}");
+}
+
+- (void)testGetStringConfigItem_missingKey_neverAnswers {
+    // Current gap, pinned so a rewrite changes it on purpose: no string and no JSON value means
+    // the FlutterResult is never called, so the Dart future never completes.
+    id result = [self invokeAllowingNoResult:@"getStringItemForKey"
+                                   arguments:@{@"key": [self uniqueName:@"F6Missing"], @"moduleName": @"Tealeaf", @"theDefault": @""}];
+
+    XCTAssertEqual(result, [self notCalled]);
+}
+
+#pragma mark - Fallback
+
+- (void)testUnknownMethod_returnsFlutterMethodNotImplemented {
+    id result = [self invoke:@"no such method" arguments:nil];
+
+    XCTAssertEqualObjects(result, FlutterMethodNotImplemented);
+}
+
+- (void)testEmptyMethodName_returnsFlutterMethodNotImplemented {
+    id result = [self invoke:@"" arguments:nil];
+
+    XCTAssertEqualObjects(result, FlutterMethodNotImplemented);
+}
+
+- (void)testMaskText_hasNoIOSHandler {
+    // The Dart side sends maskText; only Android handles it.
+    id result = [self invoke:@"maskText" arguments:@{@"text": @"secret", @"page": @""}];
+
+    XCTAssertEqualObjects(result, FlutterMethodNotImplemented);
+}
+
+#pragma mark - Malformed arguments
+
+// Error handling differs per case; these tests pin it:
+//   * Cases that read their arguments on the calling thread throw ParameterError for a missing
+//     key, and handleMethodCall's @catch answers a FlutterError with that code.
+//   * gesture and focuschanged catch the error themselves and answer nil.
+//   * screenView reads its arguments in an unguarded block on a background queue and
+//     logScreenLayout in one on the main queue: a missing key raises there and ends the process,
+//     so those are not invoked here (see the skipped test).
+
+- (void)assertParameterError:(NSString *)method arguments:(id)arguments {
+    id result = [self invoke:method arguments:arguments];
+
+    XCTAssertTrue([result isKindOfClass:[FlutterError class]], @"%@: got %@", method, [result class]);
+    XCTAssertEqualObjects(((FlutterError *)result).code, @"ParameterError", @"%@", method);
+}
+
+- (void)testSetEnv_missingArguments_returnsParameterError {
+    [self assertParameterError:@"setenv" arguments:@{}];
+}
+
+- (void)testPointerEvent_missingArguments_returnsParameterError {
+    [self assertParameterError:@"pointerEvent" arguments:@{}];
+}
+
+- (void)testConnection_missingArguments_returnsParameterError {
+    [self assertParameterError:@"connection" arguments:@{}];
+}
+
+- (void)testException_missingArguments_returnsParameterError {
+    [self assertParameterError:@"exception" arguments:@{}];
+}
+
+- (void)testCustomEvent_missingArguments_returnsParameterError {
+    [self assertParameterError:@"customevent" arguments:@{}];
+}
+
+- (void)testLogSignal_missingArguments_returnsParameterError {
+    [self assertParameterError:@"logSignal" arguments:@{}];
+}
+
+- (void)testLogScreenViewContextUnload_missingArguments_returnsParameterError {
+    [self assertParameterError:@"logScreenViewContextUnLoad" arguments:@{}];
+}
+
+- (void)testLogPerformanceEvent_missingArguments_returnsParameterError {
+    [self assertParameterError:@"logPerformanceEvent" arguments:@{}];
+}
+
+- (void)testConfigItems_missingKey_returnParameterError {
+    for (NSString *method in @[@"setBooleanConfigItemForKey", @"setStringItemForKey", @"setNumberItemForKey",
+                               @"getBooleanConfigItemForKey", @"getStringItemForKey", @"getNumberItemForKey"]) {
+        [self assertParameterError:method arguments:@{@"moduleName": @"Tealeaf"}];
+    }
+}
+
+- (void)testGesture_malformedArguments_returnsNil {
+    id result = [self invoke:@"gesture" arguments:@{}];
+
+    XCTAssertNil(result, @"gesture catches the error in its queued block");
+}
+
+- (void)testFocusChanged_malformedArguments_returnsNilAndLogsNothing {
+    NSString *widget = [self uniqueName:@"field"];
+
+    id result = [self invoke:@"focuschanged" arguments:@{@"widgetId": widget}];
+
+    XCTAssertNil(result, @"focuschanged catches the missing 'focused' itself");
+    XCTAssertNil([self messageOfType:4 matching:^BOOL(NSDictionary *m) {
+        return [m[@"event"][@"tlType"] isEqual:widget];
+    }]);
+}
+
+- (void)testScreenViewAndLogScreenLayout_malformedArguments_areNotGuarded {
+    XCTSkip(@"screenView and logScreenLayout read their arguments in queued blocks without a @try; "
+            @"a missing key ends the process. The Swift rewrite (CA-137704) should answer a FlutterError or nil "
+            @"instead, and replace this skip with that assertion.");
+}
+
+@end
