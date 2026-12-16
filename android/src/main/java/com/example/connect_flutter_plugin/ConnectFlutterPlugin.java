@@ -57,6 +57,7 @@ import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -835,16 +836,16 @@ public class ConnectFlutterPlugin implements FlutterPlugin, ActivityAware, Metho
         FileUtil.setPermissionToWrite(getActivity());
 
         try {
-            switch (call.method.toLowerCase()) {
+            switch (call.method.toLowerCase(Locale.ROOT)) {
                 case "getplatformversion": {
                     result.success("Android " + android.os.Build.VERSION.RELEASE);
                     break;
                 }
-                case "getConnectversion": {
+                case "getconnectversion": {
                     result.success(Connect.VERSION);
                     break;
                 }
-                case "getConnectsessionid": {
+                case "getconnectsessionid": {
                     final String sessionId = Connect.INSTANCE.getCurrentSessionId();
                     result.success(sessionId);
                     break;

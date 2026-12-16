@@ -91,6 +91,10 @@ dependencies {
     //noinspection GradleDynamicVersion
     implementation "io.github.go-acoustic:$connectArtifact:$connectVersion"
 
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.mockito:mockito-core:5.7.0'
+    testImplementation 'org.robolectric:robolectric:4.16'
+
     // For testing local jars only
     //    implementation fileTree(include: ['*.jar', '*.aar'], dir: 'libs')
     //    api files('libs/tealeafmod.jar')
