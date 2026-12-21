@@ -1191,13 +1191,18 @@ class ConnectHelper {
 
     // Decode JSON
     final Map<String, dynamic> jsonConfig = jsonDecode(jsonString);
+    String? displayName;
     if (jsonConfig.containsKey(screenName)) {
-      screenName = jsonConfig[screenName]['DisplayName'] ?? screenName;
+      displayName = jsonConfig[screenName]['DisplayName'];
     } else if (jsonConfig.containsKey('GlobalScreenSettings')) {
-      screenName =
-          jsonConfig['GlobalScreenSettings']['DisplayName'] ?? screenName;
+      displayName = jsonConfig['GlobalScreenSettings']['DisplayName'];
     }
 
-    return screenName;
+    // An empty DisplayName (the default config's GlobalScreenSettings) keeps
+    // the route name: an empty name makes the Android SDK fall back to the
+    // activity's own settings.
+    return (displayName == null || displayName.isEmpty)
+        ? screenName
+        : displayName;
   }
 }
