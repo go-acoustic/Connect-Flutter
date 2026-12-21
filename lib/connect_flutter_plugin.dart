@@ -202,6 +202,9 @@ class LoggingNavigatorObserver extends NavigatorObserver {
   /// Constructs a [LoggingNavigatorObserver].
   LoggingNavigatorObserver() : super();
 
+  /// The route the pops of the current frame return to.
+  Route<dynamic>? _returnTo;
+
   /// Helper function to extract a meaningful route name from various route types
   String _getRouteName(Route<dynamic> route) {
     // First, try to get the name from route settings
@@ -243,50 +246,54 @@ class LoggingNavigatorObserver extends NavigatorObserver {
   /// The `previousRoute` parameter represents the route that was previously on top of the navigator.
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    final String referrer = ConnectHelper.currentLogicalPageName;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final endTime = DateTime.now().millisecondsSinceEpoch;
       final int duration = endTime - Connect.startTime;
 
-      var logicalPageName = _getRouteName(route);
-      ConnectHelper.currentLogicalPageName = logicalPageName;
-
-      tlLogger.t(
-        'PluginConnect.didPush - Pushed original route name: $logicalPageName',
-      );
-
-      // Load AutoLayout JSON configuration
-      final jsonString = PluginConnect.getStringItemForKey(
-        'AutoLayout',
-        'Tealeaf',
-      );
-      // tlLogger.d('PluginConnect getStringItemForKey: $jsonString');
-      jsonString
-          .then((result) {
-            if (result != null &&
-                ConnectHelper.canCaptureScreen(logicalPageName, result)) {
-              // Fix up name
-              logicalPageName = ConnectHelper.updateLogicalPageName(
-                logicalPageName,
-                result,
-              );
-              ConnectHelper.currentLogicalPageName = logicalPageName;
-
-              /// Calls Connect plugin to log the screen layout
-              PluginConnect.logScreenLayout(logicalPageName);
-              tlLogger.t(
-                'PluginConnect.logScreenLayout - Pushed $logicalPageName',
-              );
-            }
-          })
-          .catchError((error) {
-            tlLogger.e('Error: $error');
-          });
+      _logLoad(route, referrer);
 
       PluginConnect.logPerformanceEvent(
         loadEventStart: 0,
         loadEventEnd: duration,
       );
     });
+  }
+
+  /// Logs the layout and the LOAD of [route] under its AutoLayout name, with
+  /// [referrer], the screen shown before it, as referrer.
+  void _logLoad(Route<dynamic> route, String referrer) {
+    var logicalPageName = _getRouteName(route);
+    ConnectHelper.currentLogicalPageName = logicalPageName;
+
+    tlLogger.t(
+      'PluginConnect._logLoad - original route name: $logicalPageName',
+    );
+
+    // Load AutoLayout JSON configuration
+    final jsonString = PluginConnect.getStringItemForKey(
+      'AutoLayout',
+      'Tealeaf',
+    );
+    jsonString
+        .then((result) {
+          if (result != null &&
+              ConnectHelper.canCaptureScreen(logicalPageName, result)) {
+            // Fix up name
+            logicalPageName = ConnectHelper.updateLogicalPageName(
+              logicalPageName,
+              result,
+            );
+            ConnectHelper.currentLogicalPageName = logicalPageName;
+
+            /// Calls Connect plugin to log the screen layout
+            PluginConnect._logScreenLayout(logicalPageName, referrer);
+            tlLogger.t('PluginConnect._logLoad - logged $logicalPageName');
+          }
+        })
+        .catchError((error) {
+          tlLogger.e('Error: $error');
+        });
   }
 
   /// Called when a route is popped from the navigator.
@@ -303,6 +310,24 @@ class LoggingNavigatorObserver extends NavigatorObserver {
     PluginConnect.logScreenViewContextUnLoad(routeName, previousRouteName);
 
     tlLogger.t('PluginConnect.logScreenViewContextUnLoad -Popped $routeName');
+
+    if (previousRoute == null) {
+      return;
+    }
+    // popUntil pops several routes in one frame: only the route left on top
+    // is shown again, and the screen left is the first one popped.
+    final bool firstPop = _returnTo == null;
+    _returnTo = previousRoute;
+    if (firstPop) {
+      final String referrer = ConnectHelper.currentLogicalPageName;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final Route<dynamic> returnTo = _returnTo!;
+        _returnTo = null;
+        if (returnTo.isCurrent) {
+          _logLoad(returnTo, referrer);
+        }
+      });
+    }
   }
 }
 
@@ -316,6 +341,7 @@ Future<List<Map<String, dynamic>>> logWidgetTree() async {
     WidgetsFlutterBinding.ensureInitialized();
 
     // Wait for the microtask to complete after the frame rendering
+    SchedulerBinding.instance.scheduleFrame();
     await SchedulerBinding.instance.endOfFrame;
 
     final element = WidgetsBinding.instance.rootElement;
@@ -325,6 +351,9 @@ Future<List<Map<String, dynamic>>> logWidgetTree() async {
       completer.completeError('Failed to retrieve the render view element');
     }
   });
+  // A screen at rest draws no frame: without one, the callback and
+  // endOfFrame wait for the next touch.
+  WidgetsBinding.instance.scheduleFrame();
 
   return completer.future;
 }
@@ -1185,6 +1214,18 @@ class PluginConnect {
     }
   }
 
+  /// [logScreenLayout] for the navigator observer, with the screen before as
+  /// referrer.
+  static void _logScreenLayout(String logicalPageName, String referrer) {
+    logWidgetTree()
+        .then((result) {
+          _screenview("LOAD", logicalPageName, result, referrer: referrer);
+        })
+        .catchError((error) {
+          tlLogger.e('Error: $error');
+        });
+  }
+
   /// Logs the unloading context of a screen view with additional information.
   ///
   /// This function sends a screen view unload event to the native side with the
@@ -1240,7 +1281,14 @@ class PluginConnect {
     String tlType,
     String logicalPageName, [
     List<Map<String, dynamic>>? layoutParameters,
-  ]) async {
+  ]) => _screenview(tlType, logicalPageName, layoutParameters);
+
+  static Future<void> _screenview(
+    String tlType,
+    String logicalPageName,
+    List<Map<String, dynamic>>? layoutParameters, {
+    String? referrer,
+  }) async {
     try {
       if (["LOAD", "UNLOAD", "VISIT"].contains(tlType)) {
         // Send the screen view event to -the native side
@@ -1248,6 +1296,7 @@ class PluginConnect {
           'tlType': tlType,
           'logicalPageName': logicalPageName,
           'layoutParameters': layoutParameters,
+          'referrer': ?referrer,
         });
       }
 

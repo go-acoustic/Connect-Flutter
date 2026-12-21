@@ -71,12 +71,6 @@ void main() {
   Future<void> tapId(WidgetTester tester, String id) async {
     await tester.tap(find.bySemanticsIdentifier(id));
     await tester.pumpAndSettle();
-    // The plugin logs a screen from post-frame callbacks and schedules no
-    // frame for them; pump() draws only a scheduled frame.
-    for (var i = 0; i < 3; i++) {
-      tester.binding.scheduleFrame();
-      await tester.pump();
-    }
   }
 
   // A tap also posts its pointer events through the plugin.
@@ -191,8 +185,54 @@ void main() {
       ScreenName.identity,
       ScreenName.behaviour,
       ScreenName.showcase,
+      ScreenName.behaviour,
       ScreenName.verification,
     ]);
+    semantics.dispose();
+  });
+
+  testWidgets('a screen loads with the screen before as referrer, and again on the way back', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await openVerification(tester);
+
+    pluginCalls.clear();
+    await tapId(tester, SampleId.btnOpenScreenViews);
+    await tapId(tester, SampleId.btnScreenViewsBack);
+
+    expect(
+      [
+        for (final call in pluginCalls)
+          if (call.method == 'screenview' && call.arguments['tlType'] == 'LOAD')
+            '${call.arguments['logicalPageName']} <- ${call.arguments['referrer']}',
+      ],
+      [
+        '${ScreenName.screenViews} <- ${ScreenName.verification}',
+        '${ScreenName.verification} <- ${ScreenName.screenViews}',
+      ],
+    );
+    semantics.dispose();
+  });
+
+  testWidgets('popping to the tab root loads only the root, with the screen left as referrer', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await openScreenViews(tester);
+
+    pluginCalls.clear();
+    await tapId(tester, SampleId.tabBehaviour);
+
+    expect(screensUnloaded(), [ScreenName.screenViews, ScreenName.verification]);
+    expect(
+      [
+        for (final call in pluginCalls)
+          if (call.method == 'screenview' && call.arguments['tlType'] == 'LOAD')
+            '${call.arguments['logicalPageName']} <- ${call.arguments['referrer']}',
+      ],
+      ['${ScreenName.behaviour} <- ${ScreenName.screenViews}'],
+    );
     semantics.dispose();
   });
 
@@ -1187,11 +1227,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 1));
     expect(screensUnloaded(), ['Catalog']);
     await tester.pumpAndSettle();
-    for (var i = 0; i < 3; i++) {
-      tester.binding.scheduleFrame();
-      await tester.pump();
-    }
-    expect(screensLoaded(), ['Catalog']);
+    expect(screensLoaded(), ['Catalog', 'Screen Views']);
     expect(find.bySemanticsIdentifier(SampleId.btnScreenviewSendAll), findsOneWidget);
     semantics.dispose();
   });

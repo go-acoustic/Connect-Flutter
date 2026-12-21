@@ -10,6 +10,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -42,6 +43,7 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.annotation.Config;
 
 import java.lang.reflect.Field;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -247,6 +249,28 @@ public class ConnectFlutterPluginTest {
 
         verify(result).success(true);
         verifyNoInteractions(connect);
+    }
+
+    @Test
+    public void screenview_loadsWithTheReferrerSent() {
+        final Activity activity = attachActivity();
+
+        call("screenview", map("tlType", "LOAD", "logicalPageName", "Catalog", "referrer", "Screen Views",
+                "layoutParameters", new ArrayList<>()));
+
+        verify(connect, timeout(5000)).logScreenview(activity, "Catalog", ScreenviewType.LOAD, "Screen Views");
+        verify(result).success(true);
+    }
+
+    @Test
+    public void screenview_withoutReferrer_loadsWithTheLastPageLogged() {
+        final Activity activity = attachActivity();
+
+        call("screenview", map("tlType", "LOAD", "logicalPageName", "Catalog",
+                "layoutParameters", new ArrayList<>()));
+
+        verify(connect, timeout(5000)).logScreenview(activity, "Catalog", ScreenviewType.LOAD, "");
+        verify(result).success(true);
     }
 
     @Test
