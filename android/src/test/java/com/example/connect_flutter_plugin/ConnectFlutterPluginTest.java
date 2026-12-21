@@ -19,6 +19,7 @@ import android.os.Build;
 import android.view.View;
 
 import com.acoustic.connect.android.connectmod.Connect;
+import com.acoustic.connect.android.connectmod.model.Identification;
 import com.ibm.eo.EOCore;
 import com.ibm.eo.EOLifecycleObject;
 import com.ibm.eo.model.EOMonitoringLevel;
@@ -56,6 +57,7 @@ import io.flutter.plugin.common.MethodChannel.Result;
 public class ConnectFlutterPluginTest {
     private static final String NO_ARGS = "501: arguments is null";
     private static final String INVOKE_EXCEPTION = "502: Exception in request: ";
+    private static final String INVALID_ARGS = "503: invalid arguments";
 
     private Connect connect;
     private MockedStatic<EOCore> eoCore;
@@ -357,6 +359,118 @@ public class ConnectFlutterPluginTest {
     }
 
     @Test
+    public void logIdentity_logsThroughTheNativeIdentityApi() {
+        final HashMap<String, String> parameters = new HashMap<>();
+        parameters.put("registrationMethod", "google");
+        when(connect.logIdentificationEvent(anyString(), anyString(), anyString(), anyString(), any()))
+                .thenReturn(true);
+
+        call("logIdentity", map("identifierName", "email", "identifierValue", "jane@example.com",
+                "signalType", "accountRegistered", "url", "app://signup",
+                "additionalParameters", parameters));
+
+        verify(connect).logIdentificationEvent("email", "jane@example.com", "app://signup",
+                "accountRegistered", parameters);
+        verify(result).success(true);
+    }
+
+    @Test
+    public void logIdentity_returnsFalseWhenTheNativeSdkDoesNotLogIt() {
+        when(connect.logIdentificationEvent(anyString(), anyString(), anyString(), anyString(), any()))
+                .thenReturn(false);
+
+        call("logIdentity", map("identifierName", "email", "identifierValue", "jane@example.com",
+                "signalType", "loggedIn", "url", "", "additionalParameters", new HashMap<String, String>()));
+
+        verify(result).success(false);
+    }
+
+    @Test
+    public void logIdentity_withoutUrlOrParameters_passesTheNativeDefaultUrlAndNoParameters() {
+        call("logIdentity", map("identifierName", "email", "identifierValue", "jane@example.com",
+                "signalType", "loggedIn"));
+
+        verify(connect).logIdentificationEvent("email", "jane@example.com", Identification.DEFAULT_URL, "loggedIn",
+                new HashMap<String, String>());
+        verify(result).success(false);
+    }
+
+    @Test
+    public void logIdentity_withoutUrl_takesTheUrlEntryOfTheParameters() {
+        call("logIdentity", map("identifierName", "email", "identifierValue", "jane@example.com",
+                "signalType", "loggedIn",
+                "additionalParameters", map("loginMethod", "sso", "url", "app://login")));
+
+        final HashMap<String, String> rest = new HashMap<>();
+        rest.put("loginMethod", "sso");
+        verify(connect).logIdentificationEvent("email", "jane@example.com", "app://login", "loggedIn",
+                rest);
+    }
+
+    @Test
+    public void logIdentity_withUrl_keepsTheUrlArgument() {
+        final HashMap<String, String> parameters = new HashMap<>();
+        parameters.put("loginMethod", "sso");
+        parameters.put("url", "app://other");
+
+        call("logIdentity", map("identifierName", "email", "identifierValue", "jane@example.com",
+                "signalType", "loggedIn", "url", "app://login", "additionalParameters", parameters));
+
+        verify(connect).logIdentificationEvent("email", "jane@example.com", "app://login", "loggedIn",
+                parameters);
+    }
+
+    @Test
+    public void logIdentity_withBlankOrMissingFields_returnsInvalidArgumentsWithoutLogging() {
+        final Map<?, ?>[] invalid = {
+                map("identifierName", "", "identifierValue", "jane@example.com", "signalType", "loggedIn"),
+                map("identifierName", "  ", "identifierValue", "jane@example.com", "signalType", "loggedIn"),
+                map("identifierName", "email", "identifierValue", " ", "signalType", "loggedIn"),
+                map("identifierName", "email", "signalType", "loggedIn"),
+                map("identifierName", "email", "identifierValue", "jane@example.com"),
+                map("identifierName", 7, "identifierValue", "jane@example.com", "signalType", "loggedIn"),
+                map("identifierName", "email", "identifierValue", "jane@example.com", "signalType", "loggedIn",
+                        "url", 5),
+                map("identifierName", "email", "identifierValue", "jane@example.com", "signalType", "loggedIn",
+                        "additionalParameters", "loginMethod=email"),
+                map("identifierName", "email", "identifierValue", "jane@example.com", "signalType", "loggedIn",
+                        "additionalParameters", map("loginMethod", 1)),
+        };
+
+        for (Map<?, ?> args : invalid) {
+            final Result identityResult = mock(Result.class);
+            plugin.onMethodCall(new MethodCall("logIdentity", args), identityResult);
+
+            try {
+                verify(identityResult).error(eq(INVALID_ARGS), anyString(), isNull());
+                verify(identityResult, never()).success(any());
+            } catch (AssertionError e) {
+                throw new AssertionError(args + ": " + e.getMessage(), e);
+            }
+        }
+        verifyNoInteractions(connect);
+    }
+
+    @Test
+    public void logIdentity_namesEveryInvalidField() {
+        call("logIdentity", map("identifierName", "", "identifierValue", "", "signalType", "loggedIn"));
+
+        verify(result).error(INVALID_ARGS,
+                "identifierName must be a non-empty string; identifierValue must be a non-empty string", null);
+    }
+
+    @Test
+    public void logIdentity_whenTheNativeSdkThrows_returnsInvokeException() {
+        when(connect.logIdentificationEvent(anyString(), anyString(), anyString(), anyString(), any()))
+                .thenThrow(new IllegalStateException("not initialized"));
+
+        call("logIdentity", map("identifierName", "email", "identifierValue", "jane@example.com",
+                "signalType", "loggedIn"));
+
+        verify(result).error(eq(INVOKE_EXCEPTION + "logidentity"), eq("not initialized"), anyString());
+    }
+
+    @Test
     public void connection_logsParsedConnection() {
         call("connection", map("url", "https://example.com", "statusCode", "200",
                 "responseDataSize", "512", "initTime", "1000", "loadTime", "250"));
@@ -491,7 +605,7 @@ public class ConnectFlutterPluginTest {
     public void methodsThatNeedArguments_returnNoArgsErrorWithoutArguments() {
         final String[] methods = {
                 "setenv", "pointerEvent", "gesture", "logScreenViewContextUnLoad", "screenview",
-                "logScreenLayout", "exception", "customevent", "logSignal", "connection", "maskText",
+                "logScreenLayout", "exception", "customevent", "logSignal", "logIdentity", "connection", "maskText",
                 "focuschanged", "logPerformanceEvent", "getBooleanConfigItemForKey",
                 "getStringItemForKey", "getNumberItemForKey", "setBooleanConfigItemForKey",
                 "setStringItemForKey", "setNumberItemForKey",

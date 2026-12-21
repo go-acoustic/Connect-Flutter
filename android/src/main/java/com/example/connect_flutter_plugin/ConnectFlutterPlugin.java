@@ -22,6 +22,7 @@ import android.webkit.WebView;
 import androidx.annotation.NonNull;
 
 import com.acoustic.connect.android.connectmod.Connect;
+import com.acoustic.connect.android.connectmod.model.Identification;
 import com.ibm.eo.EOCore;
 import com.ibm.eo.model.EOMonitoringLevel;
 import com.ibm.eo.util.ImageUtil;
@@ -705,6 +706,7 @@ public class ConnectFlutterPlugin implements FlutterPlugin, ActivityAware, Metho
     final static String NO_METHODCALL = "500: No MethodCall request";
     final static String NO_ARGS = "501: arguments is null";
     final static String INVOKE_EXCEPTION = "502: Exception in request: ";
+    final static String INVALID_ARGS = "503: invalid arguments";
 
     final static boolean FLUTTER_GESTURE_EVENT = true;
 
@@ -947,6 +949,19 @@ public class ConnectFlutterPlugin implements FlutterPlugin, ActivityAware, Metho
                     result.success(null);
                     break;
                 }
+                case "logidentity": {
+                    if (args == null) {
+                        result.error(NO_ARGS, "logIdentity event requires arguments list", getStackTraceAsString());
+                        return;
+                    }
+                    final String invalidIdentity = invalidIdentityArguments(args);
+                    if (invalidIdentity != null) {
+                        result.error(INVALID_ARGS, invalidIdentity, null);
+                        return;
+                    }
+                    result.success(tlLogIdentityMessage(args));
+                    break;
+                }
                 case "connection": {
                     if (args == null) {
                         result.error(NO_ARGS, "connection event requires arguments list", getStackTraceAsString());
@@ -1151,6 +1166,74 @@ public class ConnectFlutterPlugin implements FlutterPlugin, ActivityAware, Metho
         final Integer logLevel = parameter(args, "loglevel");
 
         Connect.INSTANCE.logSignal(customData, logLevel == null ? EOCore.getDefaultLogLevel() : logLevel);
+    }
+
+    /**
+     * Checks the arguments of a logIdentity call before they reach the native SDK, which would
+     * otherwise fail on a null (Kotlin parameter check) or return false for a blank identifier.
+     *
+     * @return what is wrong, or null when the arguments are valid.
+     */
+    static String invalidIdentityArguments(Object args) {
+        if (!(args instanceof Map)) {
+            return "logIdentity arguments must be a map";
+        }
+        final ArrayList<String> problems = new ArrayList<>();
+        for (String key : new String[]{"identifierName", "identifierValue", "signalType"}) {
+            final Object value = ((Map<?, ?>) args).get(key);
+            if (!(value instanceof String) || ((String) value).trim().isEmpty()) {
+                problems.add(key + " must be a non-empty string");
+            }
+        }
+        final Object url = ((Map<?, ?>) args).get("url");
+        if (url != null && !(url instanceof String)) {
+            problems.add("url must be a string");
+        }
+        final Object parameters = ((Map<?, ?>) args).get("additionalParameters");
+        if (parameters != null) {
+            if (!(parameters instanceof Map)) {
+                problems.add("additionalParameters must be a map of strings");
+            } else {
+                for (Map.Entry<?, ?> entry : ((Map<?, ?>) parameters).entrySet()) {
+                    if (!(entry.getKey() instanceof String) || !(entry.getValue() instanceof String)) {
+                        problems.add("additionalParameters must be a map of strings");
+                        break;
+                    }
+                }
+            }
+        }
+        return problems.isEmpty() ? null : String.join("; ", problems);
+    }
+
+    /**
+     * Logs an identity through the native identity API. Call {@link #invalidIdentityArguments}
+     * first: this expects valid arguments.
+     *
+     * @return whether the native SDK accepted the identity.
+     */
+    boolean tlLogIdentityMessage(Object args) {
+        LOGGER.log(Level.INFO, "Connect message logIdentity event");
+
+        final String identifierName = parameter(args, "identifierName");
+        final String identifierValue = parameter(args, "identifierValue");
+        final String signalType = parameter(args, "signalType");
+        final String url = parameter(args, "url");
+        final Map<?, ?> parameters = parameter(args, "additionalParameters");
+
+        final HashMap<String, String> additionalParameters = new HashMap<>();
+        if (parameters != null) {
+            for (Map.Entry<?, ?> entry : parameters.entrySet()) {
+                additionalParameters.put((String) entry.getKey(), (String) entry.getValue());
+            }
+        }
+
+        // As in the React Native bridge: without a url argument, a "url" entry is the url. The
+        // native SDK drops a "url" entry from the parameters.
+        final String resolvedUrl = url != null ? url : additionalParameters.remove("url");
+
+        return Connect.INSTANCE.logIdentificationEvent(identifierName, identifierValue,
+                resolvedUrl == null ? Identification.DEFAULT_URL : resolvedUrl, signalType,
+                additionalParameters);
     }
 
     // void tlSetEnvironment(Object args) throws Exception {

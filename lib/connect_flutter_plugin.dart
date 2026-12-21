@@ -1422,6 +1422,89 @@ class PluginConnect {
     }
   }
 
+  /// The identity signal type [logIdentity] uses when none is given.
+  static const String defaultIdentitySignalType = 'loggedIn';
+
+  /// The method attribute each identity signal type requires, used by
+  /// [logIdentity] when no [additionalParameters] are given: `loggedIn`
+  /// requires `loginMethod`, any other type `registrationMethod`.
+  /// Same defaults as the React Native plugin.
+  static Map<String, String> defaultIdentityParameters(String signalType) =>
+      signalType == defaultIdentitySignalType
+      ? const {'loginMethod': 'email'}
+      : const {'registrationMethod': 'email'};
+
+  /// Logs a user identity, so the device's activity can be associated with a
+  /// known Connect contact. Wraps the native identity API
+  /// (`Connect.logIdentificationEvent` on Android). Android only for now: on
+  /// iOS it throws a [ConnectException] until the iOS plugin supports it.
+  ///
+  /// [identifierName]: The kind of identifier, for example `email`.
+  /// [identifierValue]: The identifier itself, for example the user's email.
+  /// [signalType]: The identity signal type. Defaults to `loggedIn`; use
+  /// `accountRegistered` for a new account.
+  /// [additionalParameters]: Extra key/value pairs for the signal. When
+  /// omitted, defaults to the method attribute [signalType] requires (see
+  /// [defaultIdentityParameters]). An explicit map, even an empty one, is
+  /// sent as is.
+  /// [url]: The page the identity was captured on. When omitted, a `url`
+  /// entry of [additionalParameters] is used, as in the React Native plugin;
+  /// without either, the native SDK's default applies.
+  ///
+  /// Returns whether the native SDK accepted the signal.
+  ///
+  /// Throws a [ConnectException] when [identifierName], [identifierValue] or
+  /// [signalType] is empty or blank, when the platform reports an error, or
+  /// when the platform does not implement it (iOS).
+  /// Invalid input never reaches the platform.
+  ///
+  /// Example usage:
+  ///
+  /// ```dart
+  /// final logged = await PluginConnect.logIdentity(
+  ///   identifierName: 'email',
+  ///   identifierValue: 'jane@example.com',
+  /// );
+  /// ```
+  static Future<bool> logIdentity({
+    required String identifierName,
+    required String identifierValue,
+    String signalType = defaultIdentitySignalType,
+    Map<String, String>? additionalParameters,
+    String? url,
+  }) async {
+    final blank = <String>[
+      if (identifierName.trim().isEmpty) 'identifierName',
+      if (identifierValue.trim().isEmpty) 'identifierValue',
+      if (signalType.trim().isEmpty) 'signalType',
+    ];
+    if (blank.isNotEmpty) {
+      throw ConnectException.create(
+        code: 8,
+        msg: 'logIdentity requires a non-empty ${blank.join(', ')}',
+      );
+    }
+
+    try {
+      final bool? logged = await _channel.invokeMethod<bool>('logIdentity', {
+        'identifierName': identifierName,
+        'identifierValue': identifierValue,
+        'signalType': signalType,
+        'additionalParameters':
+            additionalParameters ?? defaultIdentityParameters(signalType),
+        'url': ?url,
+      });
+      return logged ?? false;
+    } on PlatformException catch (pe) {
+      throw ConnectException(pe, msg: 'Unable to process logIdentity message.');
+    } on MissingPluginException {
+      throw ConnectException.create(
+        code: 8,
+        msg: 'logIdentity is not supported on this platform yet.',
+      );
+    }
+  }
+
   /// Gets a boolean configuration item for the specified key.
   ///
   /// [key] The configuration key.
