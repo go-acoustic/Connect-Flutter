@@ -1471,7 +1471,8 @@ public class ConnectFlutterPlugin implements FlutterPlugin, ActivityAware, Metho
 
         LOGGER.log(Level.INFO, "Connect log Exception message in " + TAG);
 
-        final boolean handled = checkForParameter(args, "handled") == null ? true : false;
+        final Object handledArg = checkForParameter(args, "handled");
+        final boolean handled = !Boolean.FALSE.equals(handledArg);
         final String widgetName = checkForParameter(args, "name");
         final String message = checkForParameter(args, "message");
         final String stacktrace = checkForParameter(args, "stacktrace");

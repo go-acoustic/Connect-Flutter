@@ -311,6 +311,26 @@ public class ConnectFlutterPluginTest {
     }
 
     @Test
+    public void exception_handledTrue_logsAsHandled() {
+        eoCore.when(() -> EOCore.canPostMessage(anyInt())).thenReturn(true);
+
+        call("exception", map("name", "Widget", "message", "boom", "stacktrace", "trace", "handled", true));
+
+        verify(connect).logExceptionEvent("Widget", "boom", "trace", false);
+        verify(result).success(null);
+    }
+
+    @Test
+    public void exception_handledFalse_logsAsUnhandled() {
+        eoCore.when(() -> EOCore.canPostMessage(anyInt())).thenReturn(true);
+
+        call("exception", map("name", "Widget", "message", "boom", "stacktrace", "trace", "handled", false));
+
+        verify(connect).logExceptionEvent("Widget", "boom", "trace", true);
+        verify(result).success(null);
+    }
+
+    @Test
     public void exception_withAppData_logsExceptionWithData() {
         eoCore.when(() -> EOCore.canPostMessage(anyInt())).thenReturn(true);
         final HashMap<String, String> appData = new HashMap<>();
@@ -322,7 +342,7 @@ public class ConnectFlutterPluginTest {
         verify(connect).logException(argThat(t -> "boom".equals(t.getMessage())),
                 argThat(d -> "value".equals(d.get("custom")) && "Widget".equals(d.get("widgetclass"))
                         && "trace".equals(d.get("stacktrace"))),
-                eq(true));
+                eq(false));
         verify(result).success(null);
     }
 
