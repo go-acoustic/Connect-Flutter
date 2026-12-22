@@ -889,7 +889,7 @@
         @"layout": @{
             @"name": logicalPageName,
             @"class": logicalPageName,
-            @"controls": updatedLayouts   // aka controls
+            @"controls": updatedLayouts ?: @[]   // aka controls; nil when the screen view sent no layout parameters
         },
         @"version": @"1.0",
         @"orientation": @(orientation),

@@ -291,10 +291,10 @@ static id OrNull(id value) {
     XCTAssertNil(result);
 }
 
-// gesture and screenView queue their work on a background queue, and that work starts with a
-// screenshot that does not complete in this test host (the host app's own screen views stall the
-// same way), so these tests check only the answer, as PR 36 did. Gap for the Swift rewrite: no
-// test here shows that either case reaches the SDK.
+// gesture and screenView queue their work on a background queue. PR 36 found that work stalled in
+// this test host, so these two tests check only the answer. A screen view without layout
+// parameters does reach the SDK here (CA-164569); no test shows a gesture or a screen view with
+// layout parameters reaching it.
 
 - (void)testGesture_returnsNil {
     NSDictionary *args = @{
@@ -320,6 +320,22 @@ static id OrNull(id value) {
     id result = [self invoke:@"screenview" arguments:args];
 
     XCTAssertNil(result, @"screenView answers before its delayed work runs");
+}
+
+// A direct PluginConnect.onScreenview sends no layout parameters (CA-164569).
+- (void)testScreenView_withoutLayoutParameters_logsALayoutWithNoControls {
+    NSString *page = [self uniqueName:@"DirectSend"];
+    NSDictionary *args = @{@"tlType": @"LOAD", @"logicalPageName": page, @"layoutParameters": [NSNull null]};
+
+    [self invoke:@"screenview" arguments:args];
+
+    __block NSDictionary *layout = nil;
+    NSPredicate *logged = [NSPredicate predicateWithBlock:^BOOL(id object, NSDictionary *bindings) {
+        layout = [self messageOfType:10 matching:^BOOL(NSDictionary *m) { return [m[@"layout"][@"name"] isEqual:page]; }];
+        return layout != nil;
+    }];
+    [self waitForExpectations:@[[[XCTNSPredicateExpectation alloc] initWithPredicate:logged object:nil]] timeout:10];
+    XCTAssertEqualObjects(layout[@"layout"][@"controls"], @[]);
 }
 
 - (void)testLogScreenLayout_withoutDelay_logsPageNameAndLayout {
