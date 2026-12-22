@@ -1510,17 +1510,28 @@ class PluginConnect {
   /// The `layoutParameters` is an optional list of maps where each map has a `String` key and dynamic value.
   /// It can be used to pass extra parameters related to the screen transition.
   ///
+  /// The `referrer` is the optional name of the screen this one was reached from. Without it, Android
+  /// uses the screen the plugin logged before and iOS posts `none`. An empty or null `logicalPageName`
+  /// is no name: Android logs the screen view under the name the native SDK gives the activity, iOS
+  /// logs nothing.
+  ///
   /// Throws a [ConnectException] if the provided `tlType` argument is not one of the allowed types
   /// or when the native platform throws a [PlatformException].
   static Future<void> onScreenview(
     String tlType,
-    String logicalPageName, [
+    String? logicalPageName, [
     List<Map<String, dynamic>>? layoutParameters,
-  ]) => _screenview(tlType, logicalPageName, layoutParameters);
+    String? referrer,
+  ]) => _screenview(
+    tlType,
+    logicalPageName,
+    layoutParameters,
+    referrer: referrer,
+  );
 
   static Future<void> _screenview(
     String tlType,
-    String logicalPageName,
+    String? logicalPageName,
     List<Map<String, dynamic>>? layoutParameters, {
     String? referrer,
   }) async {

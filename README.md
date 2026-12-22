@@ -34,6 +34,16 @@ Keep the Acoustic repo first, so CocoaPods prefers it if both sources carry the 
 ## Build the sample app
 The sample app is `example/connect_sample` in the [Connect-Flutter repository](https://github.com/go-acoustic/Connect-Flutter/tree/main/example/connect_sample). It is not part of the package published on pub.dev. It shows the core functionality (identity, Showcase and Verification screens) and depends on the plugin by path. To build it, run `flutter pub get` and `flutter run` in `example/connect_sample`, and set your app key and post URL in its `ConnectConfig.json`. For a walkthrough, refer to [Build the sample app](https://developer.goacoustic.com/acoustic-connect/docs/build-a-sample-flutter-app-to-evaluate-the-connect-sdk).
 
+## Screen views
+
+`LoggingNavigatorObserver` logs a screen view for each route. To log one yourself, call `PluginConnect.onScreenview`. Its optional fourth argument is the referrer, the name of the screen the user came from:
+
+```dart
+await PluginConnect.onScreenview('LOAD', 'Checkout', null, 'Cart');
+```
+
+Without a referrer, Android uses the screen the plugin logged before and iOS posts `none`. An empty or null name is no name: Android logs the screen view under the activity's name, as the Connect Android SDK does, and iOS logs nothing, as the Connect iOS SDK refuses it.
+
 ## Logging Configuration
 
 The Connect Flutter Plugin provides configurable logging levels to control SDK log verbosity for Flutter level code.

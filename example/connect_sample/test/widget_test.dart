@@ -118,12 +118,12 @@ void main() {
   }
 
   // The direct screenview calls: navigation passes the screen's layout.
-  List<Object?> directLoads() => [
+  List<(Object?, Object?)> directLoads() => [
     for (final call in pluginCalls)
       if (call.method == 'screenview' &&
           call.arguments['tlType'] == 'LOAD' &&
           call.arguments['layoutParameters'] == null)
-        call.arguments['logicalPageName'],
+        (call.arguments['logicalPageName'], call.arguments['referrer']),
   ];
 
   List<Object?> screensUnloaded() => [
@@ -1253,11 +1253,11 @@ void main() {
       for (final c in navCases) SampleId.navigateTo(c.id),
     ]);
     expect(find.bySemanticsIdentifier(SampleId.txtScreenviewResult), findsNothing);
-    expect(find.text(pluginGapsLine), findsOneWidget);
+    expect(find.text(directReferrerLine), findsOneWidget);
 
     pluginCalls.clear();
     await tapId(tester, SampleId.screenviewDirect('reserved_chars'));
-    expect(directLoads(), ['Order #4815 & Refund?ref=a/b']);
+    expect(directLoads(), [('Order #4815 & Refund?ref=a/b', directReferrer)]);
     expect(
       labelOf(tester, SampleId.txtScreenviewResult),
       '✓ reserved_chars → Order #4815 & Refund?ref=a/b',
@@ -1265,21 +1265,20 @@ void main() {
 
     pluginCalls.clear();
     await tapId(tester, SampleId.screenviewDirect('null'));
-    expect(directLoads(), isEmpty);
+    expect(directLoads(), [(null, directReferrer)]);
     expect(
       labelOf(tester, SampleId.txtScreenviewResult),
-      '✗ null → (null) — not sent: no null name',
+      '✓ null → (null)',
     );
 
     pluginCalls.clear();
     await tapId(tester, SampleId.btnScreenviewSendAll);
     expect(directLoads(), [
-      for (final c in directCases)
-        if (c.name != null) c.name,
+      for (final c in directCases) (c.name, directReferrer),
     ]);
     expect(
       labelOf(tester, SampleId.txtScreenviewResult),
-      '✗ null → (null) — not sent: no null name (2)',
+      '✓ null → (null) (2)',
     );
 
     await tapId(tester, SampleId.screenviewDirect('reserved_chars'));
@@ -1312,14 +1311,17 @@ void main() {
       SampleId.btnCaseBack,
     ]);
     expect(find.bySemanticsIdentifier(SampleId.txtCaseRelogResult), findsNothing);
-    expect(find.text(pluginGapsLine), findsOneWidget);
+    expect(find.text(relogReferrerLine), findsOneWidget);
 
     pluginCalls.clear();
     await tapId(tester, SampleId.btnCaseRelog);
-    expect(directLoads(), ['Catalog']);
+    expect(directLoads(), [('Catalog', ScreenName.screenViews)]);
     expect(labelOf(tester, SampleId.txtCaseRelogResult), '✓ re-logged directly');
     await tapId(tester, SampleId.btnCaseRelog);
-    expect(directLoads(), ['Catalog', 'Catalog']);
+    expect(directLoads(), [
+      ('Catalog', ScreenName.screenViews),
+      ('Catalog', ScreenName.screenViews),
+    ]);
     expect(
       labelOf(tester, SampleId.txtCaseRelogResult),
       '✓ re-logged directly (2)',

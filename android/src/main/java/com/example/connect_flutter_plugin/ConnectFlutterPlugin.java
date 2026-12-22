@@ -1439,7 +1439,7 @@ public class ConnectFlutterPlugin implements FlutterPlugin, ActivityAware, Metho
                 final Activity activity = getActivity();
                 final Layout layout = new Layout();
                 final String tlType = checkForParameter(args, "tlType");
-                final String logicalPageName = checkForParameter(args, "logicalPageName");
+                final String name = checkForParameter(args, "logicalPageName");
                 final String referrer = checkForParameter(args, "referrer");
                 final List<HashMap<String, Object>> widgetLayouts = parameter(args, "layoutParameters");
                 final List<Position> maskedPositions = new ArrayList<>();
@@ -1447,8 +1447,9 @@ public class ConnectFlutterPlugin implements FlutterPlugin, ActivityAware, Metho
                 /**
                  * Create type 2 and set the context for current screen.
                  */
-                Connect.INSTANCE.logScreenview(activity, logicalPageName, ScreenviewType.LOAD,
+                Connect.INSTANCE.logScreenview(activity, name == null ? "" : name, ScreenviewType.LOAD,
                         referrer != null ? referrer : lastPage);
+                final String logicalPageName = TextUtils.isEmpty(name) ? Connect.INSTANCE.getCurrentLogicalPageName() : name;
 
                 final Bitmap screenBitmap = screenSnapshot(activity, renderer);
 

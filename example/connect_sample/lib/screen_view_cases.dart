@@ -22,6 +22,9 @@ class ScreenViewCase {
   bool get direct => via != CaseVia.nav;
 }
 
+/// The referrer the direct buttons send.
+const String directReferrer = 'Screen View Diagnostics';
+
 /// "Lot 4815 " repeated and cut to 300 characters.
 final String longName = ('Lot 4815 ' * 34).substring(0, 300);
 

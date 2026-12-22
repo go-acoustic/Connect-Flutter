@@ -24,12 +24,6 @@
           "Shrine - Connect masking label"
         ]
       }
-    },
-    "MainActivity": {
-      "ScreenChange": false,
-      "DisplayName": "Home",
-      "CaptureLayoutOn": 2,
-      "CaptureScreenshotOn": 2
     }
   },
   "AppendMapIds": {

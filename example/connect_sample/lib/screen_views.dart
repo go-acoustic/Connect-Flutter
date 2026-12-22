@@ -37,21 +37,19 @@ Route<void> caseRoute(ScreenViewCase screenViewCase) => PageRouteBuilder<void>(
       ScreenViewCaseScreen(screenViewCase: screenViewCase),
 );
 
-/// What the plugin's screenview call cannot do, as the screen states it.
-const String pluginGapsLine =
-    'The Flutter plugin has no screenview referrer and no null name: these '
-    'buttons and the re-log send no referrer, and the null case is not sent.';
+/// The referrer the direct buttons send, as the screen states it.
+const String directReferrerLine =
+    'These buttons send the referrer "$directReferrer".';
 
-/// Logs [name] through the plugin's screenview call; false when the plugin
-/// refused it. The plugin takes no null name, so a null one is never sent.
-///
-/// The call takes no referrer: the plugin has no `logScreenViewContextLoad`.
-Future<bool> logScreenViewLoad(String? name) async {
-  if (name == null) {
-    return false;
-  }
+/// The referrer the re-log sends, as the case screen states it.
+const String relogReferrerLine =
+    'The re-log sends the referrer "${ScreenName.screenViews}".';
+
+/// Logs [name] through the plugin's screenview call with [referrer]; false
+/// when the plugin refused it.
+Future<bool> logScreenViewLoad(String? name, String referrer) async {
   try {
-    await PluginConnect.onScreenview('LOAD', name);
+    await PluginConnect.onScreenview('LOAD', name, null, referrer);
     return true;
   } on ConnectException {
     return false;
@@ -74,7 +72,7 @@ class _ScreenViewsScreenState extends State<ScreenViewsScreen> {
   final Map<String, int> _sends = {};
 
   Future<void> _send(ScreenViewCase screenViewCase) async {
-    final ok = await logScreenViewLoad(screenViewCase.name);
+    final ok = await logScreenViewLoad(screenViewCase.name, directReferrer);
     if (!mounted) {
       return;
     }
@@ -88,7 +86,6 @@ class _ScreenViewsScreenState extends State<ScreenViewsScreen> {
         0,
         '${ok ? '✓' : '✗'} ${screenViewCase.id} → '
         '${describeName(screenViewCase.name)}'
-        '${screenViewCase.name == null ? ' — not sent: no null name' : ''}'
         '${count > 1 ? ' ($count)' : ''}',
       );
       if (_log.length > 12) {
@@ -157,7 +154,7 @@ class _ScreenViewsScreenState extends State<ScreenViewsScreen> {
               'Logs a screenview whose name is the exact string of each case. '
               'The empty name is only reachable here.',
             ),
-            const BodyText(pluginGapsLine),
+            const BodyText(directReferrerLine),
             ContractButton(
               id: SampleId.btnScreenviewSendAll,
               title: 'Send all ${directCases.length} names',
@@ -196,7 +193,10 @@ class _ScreenViewCaseScreenState extends State<ScreenViewCaseScreen> {
   int _relogs = 0;
 
   Future<void> _relog() async {
-    final ok = await logScreenViewLoad(widget.screenViewCase.name);
+    final ok = await logScreenViewLoad(
+      widget.screenViewCase.name,
+      ScreenName.screenViews,
+    );
     if (mounted) {
       setState(() {
         _relogs++;
@@ -230,7 +230,7 @@ class _ScreenViewCaseScreenState extends State<ScreenViewCaseScreen> {
         SampleCard(
           title: 'Repeat',
           children: [
-            const BodyText(pluginGapsLine),
+            const BodyText(relogReferrerLine),
             ContractButton(
               id: SampleId.btnCaseRelog,
               title: 'Log this name directly',

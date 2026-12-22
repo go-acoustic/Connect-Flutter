@@ -28,6 +28,10 @@
  * Method names are the ones the Dart side sends (lib/connect_flutter_plugin.dart); the plugin
  * matches them case-insensitively.
  */
+@interface ConnectFlutterPlugin (Testing)
+- (UIImage *)takeScreenShot;
+@end
+
 @interface ConnectFlutterPluginTests : XCTestCase
 @property (nonatomic, strong) ConnectFlutterPlugin *plugin;
 @end
@@ -302,11 +306,10 @@ static id OrNull(id value) {
     XCTAssertNil(result);
 }
 
-// gesture and screenView queue their work on a background queue. PR 36 found that work stalled in
-// this test host, so these two tests check only the answer. A tap after a pointer UP (CA-164568),
-// a screen view without layout parameters (CA-164569) and screen views with an empty layout and a
-// referrer (CA-164570) do reach the SDK here; no test shows a screen view with controls in its
-// layout parameters reaching it.
+// gesture and screenView queue their work on a background queue, and that work starts with a
+// screenshot. The tests below that wait for a message wait for that work; the two *_returnsNil
+// tests check only the answer, as PR 36 did. No test shows a screen view with controls in its
+// layout parameters reaching the SDK.
 
 - (void)testGesture_returnsNil {
     NSDictionary *args = @{
@@ -437,6 +440,68 @@ static id OrNull(id value) {
     XCTAssertNil(result, @"screenView answers before its delayed work runs");
 }
 
+- (NSDictionary *)pointerUpAtX:(double)x y:(double)y {
+    return @{@"action": @"UP", @"position": @{@"dx": @(x), @"dy": @(y)}, @"pressure": @0.0, @"kind": @0, @"timestamp": @"2000"};
+}
+
+- (NSDictionary *)waitForGestureOf:(NSString *)widget {
+    return [self waitForMessageOfType:11 matching:^BOOL(NSDictionary *m) {
+        return [m[@"touches"][0][0][@"control"][@"id"] isEqual:widget];
+    }];
+}
+
+/**
+ * Waits until two screenshots the plugin takes, 0.3 s apart, are the same. Right after launch the
+ * host app is still drawing, so two gestures would see different screens. It polls, because each
+ * check compares a screenshot with the one before.
+ */
+- (void)waitForTheScreenToSettle {
+    NSData *(^snapshot)(void) = ^NSData *{
+        return UIImagePNGRepresentation([self.plugin takeScreenShot]);
+    };
+    NSData *last = snapshot();
+    for (int i = 0; i < 30; i++) {
+        [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.3]];
+        NSData *now = snapshot();
+        if ([now isEqualToData:last]) {
+            return;
+        }
+        last = now;
+    }
+    XCTFail(@"The host app's screen kept changing for 9 s");
+}
+
+- (void)testGesture_tapIsPostedAtItsOwnPointerUp {
+    NSString *widget = [self uniqueName:@"widget"];
+    [self invoke:@"pointerEvent" arguments:[self pointerUpAtX:10 y:20]];
+
+    // A later pointer-up has reached the plugin before the tap is logged.
+    [self invoke:@"gesture" arguments:@{@"tlType": @"tap", @"id": widget, @"target": @"Button(tap)", @"data": [NSNull null],
+                                        @"pointerEvent": [self pointerUpAtX:30 y:40], @"layoutParameters": @[]}];
+    [self invoke:@"pointerEvent" arguments:[self pointerUpAtX:50 y:60]];
+
+    NSDictionary *position = [self waitForGestureOf:widget][@"touches"][0][0][@"position"];
+    XCTAssertEqualObjects(position[@"x"], @30);
+    XCTAssertEqualObjects(position[@"y"], @40);
+}
+
+- (void)testGesture_eachGestureIsPostedOnAnUnchangedScreen {
+    NSString *first = [self uniqueName:@"widget"];
+    NSString *second = [self uniqueName:@"widget"];
+    [self waitForTheScreenToSettle];
+
+    [self invoke:@"pointerEvent" arguments:[self pointerUpAtX:30 y:40]];
+    [self invoke:@"gesture" arguments:@{@"tlType": @"tap", @"id": first, @"target": @"Button(tap)", @"data": [NSNull null],
+                                        @"pointerEvent": [self pointerUpAtX:30 y:40], @"layoutParameters": @[]}];
+    XCTAssertNotNil([self waitForGestureOf:first]);
+    // Nothing on screen changes between the two gestures.
+    [self invoke:@"pointerEvent" arguments:[self pointerUpAtX:30 y:40]];
+    [self invoke:@"gesture" arguments:@{@"tlType": @"doubleTap", @"id": second, @"target": @"Button(tap)", @"data": [NSNull null],
+                                        @"pointerEvent": [self pointerUpAtX:30 y:40], @"layoutParameters": @[]}];
+
+    XCTAssertEqualObjects([self waitForGestureOf:second][@"event"][@"tlEvent"], @"doubleTap");
+}
+
 - (void)testScreenView_logsEachLoadWithTheReferrerSent {
     NSString *first = [self uniqueName:@"Screen"];
     NSString *second = [self uniqueName:@"Screen"];
@@ -471,6 +536,22 @@ static id OrNull(id value) {
     }];
     [self waitForExpectations:@[[[XCTNSPredicateExpectation alloc] initWithPredicate:logged object:nil]] timeout:10];
     XCTAssertEqualObjects(layout[@"layout"][@"controls"], @[]);
+}
+
+- (void)testScreenView_logsNothingForAnEmptyOrNullName {
+    NSString *after = [self uniqueName:@"Screen"];
+
+    [self invoke:@"screenview" arguments:@{@"tlType": @"LOAD", @"logicalPageName": @"", @"layoutParameters": @[], @"referrer": @"Before"}];
+    [self invoke:@"screenview" arguments:@{@"tlType": @"LOAD", @"logicalPageName": [NSNull null], @"layoutParameters": @[], @"referrer": @"Before"}];
+    [self invoke:@"screenview" arguments:@{@"tlType": @"LOAD", @"logicalPageName": after, @"layoutParameters": @[], @"referrer": @"Before"}];
+    [self waitForMessageOfType:2 matching:^BOOL(NSDictionary *m) {
+        return [m[@"screenview"][@"name"] isEqual:after];
+    }];
+
+    for (NSDictionary *message in [self messagesOfType:2]) {
+        NSObject *name = message[@"screenview"][@"name"];
+        XCTAssertFalse([name isEqual:@""] || [name isEqual:[NSNull null]], @"screenview posted without a name: %@", message);
+    }
 }
 
 - (void)testLogScreenLayout_withoutDelay_logsPageNameAndLayout {
@@ -533,6 +614,65 @@ static id OrNull(id value) {
     XCTAssertEqualObjects(message[@"exception"][@"description"], @"Unexpected token");
     XCTAssertEqualObjects(message[@"exception"][@"stacktrace"], @"#0 main\n#1 run");
     XCTAssertEqualObjects(message[@"exception"][@"unhandled"], @YES, @"unhandled is the negation of handled");
+}
+
+/** Milliseconds since the SDK session started, the offset the SDK gives its own messages. */
+- (unsigned long long)sdkSessionOffset {
+    NSObject *manager = [NSClassFromString(@"TLFSessionManager") valueForKey:@"sharedInstance"];
+    return [[manager valueForKey:@"timestampFromSessionStart"] unsignedLongLongValue];
+}
+
+- (void)testException_postsTheOffsetSinceTheSessionStarted {
+    NSString *name = [self uniqueName:@"FormatException"];
+    // A session at least a second old, so an offset of a few ms cannot pass.
+    [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:1.0]];
+
+    unsigned long long before = [self sdkSessionOffset];
+    [self invoke:@"exception" arguments:@{@"name": name, @"message": @"m", @"stacktrace": @"s", @"handled": @YES}];
+    unsigned long long after = [self sdkSessionOffset];
+
+    NSDictionary *message = [self messageOfType:6 matching:^BOOL(NSDictionary *m) {
+        return [m[@"exception"][@"name"] isEqual:name];
+    }];
+    unsigned long long offset = [message[@"offset"] unsignedLongLongValue];
+    XCTAssertGreaterThanOrEqual(before, 1000ULL);
+    XCTAssertGreaterThanOrEqual(offset, before);
+    XCTAssertLessThanOrEqual(offset, after);
+}
+
+- (void)testScreenView_postsTheOffsetOfTheCallNotOfItsDelayedWork {
+    NSString *page = [self uniqueName:@"Screen"];
+
+    unsigned long long before = [self sdkSessionOffset];
+    [self invoke:@"screenview" arguments:@{@"tlType": @"LOAD", @"logicalPageName": page, @"layoutParameters": @[]}];
+    unsigned long long after = [self sdkSessionOffset];
+
+    NSDictionary *load = [self waitForMessageOfType:2 matching:^BOOL(NSDictionary *m) {
+        return [m[@"screenview"][@"name"] isEqual:page];
+    }];
+    NSDictionary *layout = [self waitForMessageOfType:10 matching:^BOOL(NSDictionary *m) {
+        return [m[@"layout"][@"name"] isEqual:page];
+    }];
+    // The plugin logs the screen view 0.5 s after the call, once the screen is drawn.
+    XCTAssertGreaterThanOrEqual([load[@"offset"] unsignedLongLongValue], before);
+    XCTAssertLessThanOrEqual([load[@"offset"] unsignedLongLongValue], after);
+    XCTAssertEqualObjects(layout[@"offset"], load[@"offset"]);
+}
+
+- (void)testGesture_postsTheOffsetOfTheCallNotOfItsDelayedWork {
+    NSString *widget = [self uniqueName:@"widget"];
+    [self invoke:@"pointerEvent" arguments:@{@"action": @"UP", @"position": @{@"dx": @30, @"dy": @40}, @"pressure": @0.0, @"kind": @0, @"timestamp": @"2000"}];
+
+    unsigned long long before = [self sdkSessionOffset];
+    [self invoke:@"gesture" arguments:@{@"tlType": @"tap", @"id": widget, @"target": @"Button(tap)", @"data": [NSNull null], @"layoutParameters": @[]}];
+    unsigned long long after = [self sdkSessionOffset];
+
+    NSDictionary *gesture = [self waitForMessageOfType:11 matching:^BOOL(NSDictionary *m) {
+        return [m[@"touches"][0][0][@"control"][@"id"] isEqual:widget];
+    }];
+    // The plugin logs the gesture after taking a screenshot on another queue.
+    XCTAssertGreaterThanOrEqual([gesture[@"offset"] unsignedLongLongValue], before);
+    XCTAssertLessThanOrEqual([gesture[@"offset"] unsignedLongLongValue], after);
 }
 
 - (void)testConnection_logsATypeThreeMessageWithNumbers {

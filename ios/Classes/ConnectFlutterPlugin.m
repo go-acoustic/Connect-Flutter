@@ -52,7 +52,6 @@
     CGFloat   _adjustWidth;
     CGFloat   _adjustHeight;
     NSString  *_imageFormat;
-    NSString  *_lastHash;
     BOOL      _isJpgFormat;
     NSString  *_mimeType;
     int _screenOffset;
@@ -97,7 +96,6 @@
     setenv("TLF_DEBUG", "1", 1);
 
     // Initialize basic properties
-    _lastHash            = @"";
     _lastDown            = 0L;
     _lastScreen          = @"";
     
@@ -826,8 +824,9 @@
  * @param referrer The referrer for the screen view.
  * @param layouts An array of layout entries to process.
  * @param logicalPageName The logical name of the page.
+ * @param offset The session offset of the screen view, taken when it was logged.
  */
-- (void) tlScreenviewAndLayout:(NSString *) screenViewType addRef:(NSString *) referrer addLayouts:(NSArray *) layouts addLogicalPageName: (NSString *) logicalPageName {
+- (void) tlScreenviewAndLayout:(NSString *) screenViewType addRef:(NSString *) referrer addLayouts:(NSArray *) layouts addLogicalPageName: (NSString *) logicalPageName atOffset:(unsigned long long) offset {
     if (referrer == nil) {
         referrer = @"none";
     }
@@ -850,8 +849,6 @@
         [tlImage updateWithImage:maskedScreenshot];
     }
     
-    _lastHash = [tlImage getOriginalHash];
-    
     NSString *hash = tlImage == nil ? @"" : [tlImage getHash];
     NSString *base64ImageString = tlImage == nil ? @"" : [tlImage getBase64String];
     
@@ -868,7 +865,7 @@
         screenContext[@"base64Representation"] = base64ImageString;
     }
     */
-    [self tlLogMessage:screenContext addType: @2];
+    [self tlLogMessage:screenContext addType: @2 atOffset:offset];
     
     _lastScreen = base64ImageString;
     
@@ -902,7 +899,7 @@
         };
     }
 
-    [self tlLogMessage:layout addType: @10];
+    [self tlLogMessage:layout addType: @10 atOffset:offset];
 }
 
 /**
@@ -1015,6 +1012,22 @@
 }
 
 /**
+ * Milliseconds since the SDK session started: the offset the SDK gives its own messages. Its
+ * TLFSessionManager is not in the SDK's public headers, so it is looked up by name.
+ */
+- (unsigned long long) sessionOffset {
+    Class manager = NSClassFromString(@"TLFSessionManager");
+    if (![manager respondsToSelector:@selector(sharedInstance)]) {
+        return 0;
+    }
+    NSObject *session = [manager valueForKey:@"sharedInstance"];
+    if (![session respondsToSelector:NSSelectorFromString(@"timestampFromSessionStart")]) {
+        return 0;
+    }
+    return [[session valueForKey:@"timestampFromSessionStart"] unsignedLongLongValue];
+}
+
+/**
  * Logs a message with a specified type.
  *
  * @param message The message dictionary to log.
@@ -1022,8 +1035,20 @@
  * @return YES if the message was logged successfully, NO otherwise.
  */
 - (BOOL) tlLogMessage: (NSDictionary *) message addType: (NSNumber *) tlType {
+    return [self tlLogMessage:message addType:tlType atOffset:[self sessionOffset]];
+}
+
+/**
+ * Logs a message with a specified type at a session offset taken earlier.
+ *
+ * @param message The message dictionary to log.
+ * @param tlType The type of the message.
+ * @param offset Milliseconds since the SDK session started.
+ * @return YES if the message was logged successfully, NO otherwise.
+ */
+- (BOOL) tlLogMessage: (NSDictionary *) message addType: (NSNumber *) tlType atOffset:(unsigned long long) offset {
     [self getScreenViewOffset];
-    NSMutableDictionary *baseMessage = [@{@"fromWeb": @(_fromWeb), @"offset": @47, @"screenviewOffset": @(_screenOffset), @"type": @0} mutableCopy];
+    NSMutableDictionary *baseMessage = [@{@"fromWeb": @(_fromWeb), @"offset": @(offset), @"screenviewOffset": @(_screenOffset), @"type": @0} mutableCopy];
     
     baseMessage[@"type"] = tlType;
     [baseMessage addEntriesFromDictionary:message];
@@ -1041,6 +1066,7 @@
  * @param args A dictionary containing screen view details.
  */
 - (void) tlScreenview: (NSDictionary *) args {
+  unsigned long long offset = [self sessionOffset];
   // Delay to ensure UI screen is fully rendered
   double delayInSeconds = 0.5;
   dispatch_time_t popTime = dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delayInSeconds * NSEC_PER_SEC));
@@ -1048,6 +1074,9 @@
     // Code to be executed after a delay of 0.5 seconds (500 milliseconds)
     NSString *tlType = (NSString *) [self checkForParameter:args withKey:@"tlType"];
     NSString *logicalPageName = (NSString *) [self checkForParameter:args withKey:@"logicalPageName"];
+    if (![logicalPageName isKindOfClass:[NSString class]] || logicalPageName.length == 0) {
+      return;
+    }
     NSObject *layouts  = args[@"layoutParameters"];
      
     if (layouts != nil) {
@@ -1061,7 +1090,7 @@
     }
 
     NSObject *referrer = args[@"referrer"];
-    [self tlScreenviewAndLayout:tlType addRef:[referrer isKindOfClass:[NSString class]] ? (NSString *) referrer : nil addLayouts:(NSArray *)layouts addLogicalPageName:logicalPageName];
+    [self tlScreenviewAndLayout:tlType addRef:[referrer isKindOfClass:[NSString class]] ? (NSString *) referrer : nil addLayouts:(NSArray *)layouts addLogicalPageName:logicalPageName atOffset:offset];
      
     NSLog(@"Screenview, tlType: %@", tlType);
   });
@@ -1202,6 +1231,9 @@ NSString *processString(NSString *inputString) {
  * @param args A dictionary containing gesture event details.
  */
 - (void) tlGestureEvent: (NSDictionary *) args {
+    unsigned long long offset = [self sessionOffset];
+    NSObject *upArg = args[@"pointerEvent"];
+    PointerEvent *upEvent = [upArg isKindOfClass:[NSDictionary class]] ? [self getPointerEvent:(NSDictionary *) upArg] : _lastMotionUpEvent;
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_BACKGROUND, 0), ^{
         @try {
             NSString *tlType = (NSString *) [self checkForParameter:args withKey:@"tlType"];
@@ -1236,7 +1268,7 @@ NSString *processString(NSString *inputString) {
 
             if ([idType isEqualToNumber:@(-1)] && [tlType isEqualToString:@"tap"]) {
                 CGSize       bounds = [UIScreen mainScreen].bounds.size;
-                PointerEvent *up    = self->_lastMotionUpEvent;
+                PointerEvent *up    = upEvent;
                 NSString     *relXY = [NSString stringWithFormat:@"%.4f,%.4f",
                                        up != nil ? up.x / bounds.width : 0.5,
                                        up != nil ? up.y / bounds.height : 0.5];
@@ -1261,7 +1293,7 @@ NSString *processString(NSString *inputString) {
                             @"relXY":  relXY,
                         },
                     },
-                } addType:@4];
+                } addType:@4 atOffset:offset];
             }
 
             // New screenshot needed
@@ -1287,14 +1319,6 @@ NSString *processString(NSString *inputString) {
             } else {
                 tlImage  = [[TlImage alloc] initWithImage:screenshot andSize:screenSize andConfig:self->_basicConfig];
             }
-            
-            NSString *originalHash = [tlImage getOriginalHash];
-            
-            if ([self->_lastHash isEqualToString:originalHash]) {
-                NSLog(@"Not logging screenview as unmasked screen has not updated, hash: %@", originalHash);
-                return;
-            }
-            self->_lastHash = originalHash;
             
             NSString *base64ImageString = tlImage == nil ? @"" : [tlImage getBase64String];
             
@@ -1329,7 +1353,7 @@ NSString *processString(NSString *inputString) {
                 }
             }
             else {
-                [pointerEvents addObject:self->_lastMotionUpEvent != nil ? self->_lastMotionUpEvent : @"Tap"];
+                [pointerEvents addObject:upEvent != nil ? upEvent : @"Tap"];
             }
             
             NSMutableArray *touches = [[NSMutableArray alloc] init];
@@ -1389,7 +1413,7 @@ NSString *processString(NSString *inputString) {
 
             NSMutableDictionary *gestureMessage =[@{
                 @"event": [@{
-                    @"type":    isPinch ? @"onScale" : self->_lastMotionUpEvent != nil ? self->_lastMotionUpEvent.action : @"Tap",
+                    @"type":    isPinch ? @"onScale" : upEvent != nil ? upEvent.action : @"Tap",
                     @"tlEvent": tlType
                 } mutableCopy],
                 @"touches": touches,
@@ -1402,7 +1426,7 @@ NSString *processString(NSString *inputString) {
                 gestureMessage[@"velocityY"] = @(vdy);
             }
             
-            [self tlLogMessage:gestureMessage addType: @11];
+            [self tlLogMessage:gestureMessage addType: @11 atOffset:offset];
             
             self->_lastDown = 0L;
             self->_lastMotionUpEvent = self->_firstMotionEvent = nil;

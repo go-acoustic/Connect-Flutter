@@ -354,6 +354,17 @@ public class ConnectFlutterPluginTest {
     }
 
     @Test
+    public void screenview_withoutName_loadsWithAnEmptyNameForTheSdkToName() {
+        final Activity activity = attachActivity();
+
+        call("screenview", map("tlType", "LOAD", "logicalPageName", null, "referrer", "Screen View Diagnostics",
+                "layoutParameters", new ArrayList<>()));
+
+        verify(connect, timeout(5000)).logScreenview(activity, "", ScreenviewType.LOAD, "Screen View Diagnostics");
+        verify(result).success(true);
+    }
+
+    @Test
     public void screenview_withoutReferrer_loadsWithTheLastPageLogged() {
         final Activity activity = attachActivity();
 

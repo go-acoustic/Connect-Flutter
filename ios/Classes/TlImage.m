@@ -13,7 +13,6 @@
         [self setImage:image];
         
         self.isUpdated = false;
-        self.originalImageMd5 = self.imageMd5;
     }
     return self;
 }
@@ -111,10 +110,6 @@
 
 - (NSString *) getHash {
     return _imageMd5;
-}
-
-- (NSString *) getOriginalHash {
-    return _originalImageMd5;
 }
 
 - (UIImage *) getImage {
