@@ -1228,7 +1228,47 @@ NSString *processString(NSString *inputString) {
             if (data != (NSDictionary *) [NSNull null]) {
                 accessibility = data[@"accessibility"];
             }
-            
+
+            NSString *controlId = wid;
+            NSNumber *idType    = @(-4);
+            if (!isSwipe && !isPinch && [accessibility isKindOfClass:[NSDictionary class]]) {
+                NSString *semanticsId = accessibility[@"id"];
+                if ([semanticsId isKindOfClass:[NSString class]] && semanticsId.length > 0) {
+                    controlId = semanticsId;
+                    idType    = @(-1);
+                }
+            }
+
+            if ([idType isEqualToNumber:@(-1)] && [tlType isEqualToString:@"tap"]) {
+                CGSize       bounds = [UIScreen mainScreen].bounds.size;
+                PointerEvent *up    = self->_lastMotionUpEvent;
+                NSString     *relXY = [NSString stringWithFormat:@"%.4f,%.4f",
+                                       up != nil ? up.x / bounds.width : 0.5,
+                                       up != nil ? up.y / bounds.height : 0.5];
+                [self tlLogMessage:@{
+                    @"focusInOffset": @0,
+                    @"event": @{@"tlEvent": @"click", @"type": @"click"},
+                    @"target": @{
+                        @"id":            controlId,
+                        @"idType":        idType,
+                        @"accessibility": @{@"id": controlId},
+                        @"type":          @"FlutterView",
+                        @"tlType":        @"canvas",
+                        @"visitedCount":  @1,
+                        @"dwell":         @0,
+                        @"currState":     @{},
+                        @"prevState":     @{},
+                        @"position": @{
+                            @"x":      @0,
+                            @"y":      @0,
+                            @"width":  @(bounds.width),
+                            @"height": @(bounds.height),
+                            @"relXY":  relXY,
+                        },
+                    },
+                } addType:@4];
+            }
+
             // New screenshot needed
             UIImage *maskedScreenshot = nil;
             UIImage *screenshot       = [self takeScreenShot];
@@ -1330,8 +1370,8 @@ NSString *processString(NSString *inputString) {
                             @"width":  @(self->_screenWidth),
                             @"relXY":  xy,
                         },
-                        @"id":       wid,
-                        @"idType":   @(-4),
+                        @"id":       controlId,
+                        @"idType":   idType,
                         @"type":     type,
                         @"subType":  @"FlutterViewGeneric",
                         @"tlType":   type,

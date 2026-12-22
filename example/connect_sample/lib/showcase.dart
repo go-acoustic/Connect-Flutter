@@ -1,8 +1,6 @@
 import 'dart:convert';
 
 import 'package:connect_flutter_plugin/connect_flutter_plugin.dart';
-import 'package:connect_flutter_plugin/connect_flutter_plugin_helper.dart'
-    show WidgetPath;
 import 'package:flutter/widgets.dart';
 
 import 'contract.dart';
@@ -126,7 +124,8 @@ class ShowcaseDetailScreen extends StatelessWidget {
   }
 }
 
-/// A tap needs no SDK call: `Connect` logs every pointer-up as a tap.
+/// A tap needs no SDK call: `Connect` logs every pointer-up as a tap, under
+/// the tapped control's Semantics identifier.
 class _TapCard extends StatefulWidget {
   const _TapCard();
 
@@ -141,19 +140,9 @@ class _TapCardState extends State<_TapCard>
 
   int _taps = 0;
 
-  /// The plugin posts every tap under the Connect widget's path, not the
-  /// tapped control's id; this reads that path from the plugin's registry.
-  String? _postedTapId() {
-    final connect = context.findAncestorWidgetOfExactType<Connect>();
-    return connect == null
-        ? null
-        : WidgetPath.getPath(connect.hashCode)?.widgetPath();
-  }
-
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    final postedId = _postedTapId();
     return SampleCard(
       title: 'Taps',
       children: [
@@ -168,9 +157,7 @@ class _TapCardState extends State<_TapCard>
         ),
         ContractText(
           id: SampleId.txtShowcaseTaps,
-          text: postedId == null
-              ? 'taps: $_taps'
-              : 'taps: $_taps · control id: $postedId',
+          text: 'taps: $_taps · control id: ${SampleId.btnShowcaseTap}',
         ),
       ],
     );

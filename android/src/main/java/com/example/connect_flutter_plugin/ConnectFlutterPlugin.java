@@ -1712,6 +1712,7 @@ public class ConnectFlutterPlugin implements FlutterPlugin, ActivityAware, Metho
         final Gesture gesture = new Gesture();
         final boolean isSwipe = eventType.contentEquals("swipe");
         final boolean isPinch = eventType.contentEquals("pinch");
+        final String semanticsId = isSwipe || isPinch ? null : semanticsIdentifier(data);
 
         MotionEvent motionEvent1;
         MotionEvent motionEvent2 = null;
@@ -1826,7 +1827,9 @@ public class ConnectFlutterPlugin implements FlutterPlugin, ActivityAware, Metho
                     touches = new Touch[1][1];
                     touches[0][0] = new Touch(new TouchPosition(motionEvent1), gestureControl);
                     gesture.setTouches(touches);
-                    gestureControl.setId(new PropertyName(id, IdType.XPATH, id, GestureUtil.getInitialZIndex()));
+                    gestureControl.setId(semanticsId == null
+                            ? new PropertyName(id, IdType.XPATH, id, GestureUtil.getInitialZIndex())
+                            : new PropertyName(semanticsId, IdType.ID, semanticsId, GestureUtil.getInitialZIndex()));
                     gestureControl.setTlType(targetWidget);
                     gestureControl.setType(targetWidget);
                 }
@@ -1847,5 +1850,16 @@ public class ConnectFlutterPlugin implements FlutterPlugin, ActivityAware, Metho
             TLFCache.addMessage(gesture);
             TLFCache.flush(true);
         }
+
+        if (semanticsId != null && eventType.contentEquals("tap")) {
+            final View view = (View) GestureUtil.getViewByXY(activity.getWindow().getDecorView(), motionEvent1.getRawX(), motionEvent1.getRawY()).get(0);
+            Connect.INSTANCE.logEvent(view, "click", semanticsId);
+        }
+    }
+
+    static String semanticsIdentifier(final Map<String, Object> data) {
+        final Object accessibility = data == null ? null : data.get("accessibility");
+        final Object id = accessibility instanceof Map ? ((Map<?, ?>) accessibility).get("id") : null;
+        return id instanceof String && !((String) id).isEmpty() ? (String) id : null;
     }
 }

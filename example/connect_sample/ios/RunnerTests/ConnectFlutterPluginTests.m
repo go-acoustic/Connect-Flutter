@@ -292,9 +292,9 @@ static id OrNull(id value) {
 }
 
 // gesture and screenView queue their work on a background queue. PR 36 found that work stalled in
-// this test host, so these two tests check only the answer. A screen view without layout
-// parameters does reach the SDK here (CA-164569); no test shows a gesture or a screen view with
-// layout parameters reaching it.
+// this test host, so these two tests check only the answer. A tap after a pointer UP (CA-164568)
+// and a screen view without layout parameters (CA-164569) do reach the SDK here; no test shows a
+// screen view with layout parameters reaching it.
 
 - (void)testGesture_returnsNil {
     NSDictionary *args = @{
@@ -308,6 +308,109 @@ static id OrNull(id value) {
     id result = [self invoke:@"gesture" arguments:args];
 
     XCTAssertNil(result, @"gesture answers before its queued work runs");
+}
+
+// A tap on a widget with a Semantics identifier (CA-164568).
+- (void)testGesture_tapWithSemanticsIdentifier_logsItAsTheControlId {
+    NSString *identifier = [self uniqueName:@"btn_tap"];
+    NSDictionary *args = @{
+        @"tlType": @"tap",
+        @"id": @"/RW/V/RV/MQ/Connect",
+        @"target": @"Button(tap)",
+        @"data": @{@"accessibility": @{@"id": identifier}},
+        @"layoutParameters": @[],
+    };
+    [self invoke:@"pointerEvent" arguments:@{
+        @"action": @"UP",
+        @"position": @{@"dx": @10.0, @"dy": @20.0},
+        @"pressure": @0.0,
+        @"kind": @0,
+        @"timestamp": @"1000",
+    }];
+
+    [self invoke:@"gesture" arguments:args];
+
+    __block NSDictionary *control = nil;
+    NSPredicate *logged = [NSPredicate predicateWithBlock:^BOOL(id object, NSDictionary *bindings) {
+        NSDictionary *gesture = [self messageOfType:11 matching:^BOOL(NSDictionary *m) {
+            return [[[[m valueForKeyPath:@"touches.control.accessibility.id"] firstObject] firstObject] isEqual:identifier];
+        }];
+        control = [[[gesture valueForKeyPath:@"touches.control"] firstObject] firstObject];
+        return control != nil;
+    }];
+    [self waitForExpectations:@[[[XCTNSPredicateExpectation alloc] initWithPredicate:logged object:nil]] timeout:10];
+    XCTAssertEqualObjects(control[@"id"], identifier);
+    XCTAssertEqualObjects(control[@"idType"], @(-1));
+}
+
+- (void)testGesture_tapWithSemanticsIdentifier_logsAClickOnIt {
+    NSString *identifier = [self uniqueName:@"btn_click"];
+    NSString *untaggedId = [self uniqueName:@"/RW/V/RV/MQ/Untagged"];
+    NSString *doubleTapId = [self uniqueName:@"btn_double"];
+    [self invoke:@"pointerEvent" arguments:@{
+        @"action": @"UP",
+        @"position": @{@"dx": @10.0, @"dy": @20.0},
+        @"pressure": @0.0,
+        @"kind": @0,
+        @"timestamp": @"1000",
+    }];
+
+    [self invoke:@"gesture" arguments:@{
+        @"tlType": @"doubletap",
+        @"id": @"/RW/V/RV/MQ/Connect",
+        @"target": @"Button(tap)",
+        @"data": @{@"accessibility": @{@"id": doubleTapId}},
+        @"layoutParameters": @[],
+    }];
+    [self invoke:@"gesture" arguments:@{
+        @"tlType": @"tap",
+        @"id": untaggedId,
+        @"target": @"Text",
+        @"data": [NSNull null],
+        @"layoutParameters": @[],
+    }];
+    [self invoke:@"gesture" arguments:@{
+        @"tlType": @"tap",
+        @"id": @"/RW/V/RV/MQ/Connect",
+        @"target": @"Button(tap)",
+        @"data": @{@"accessibility": @{@"id": identifier}},
+        @"layoutParameters": @[],
+    }];
+
+    __block NSDictionary *click = nil;
+    NSPredicate *logged = [NSPredicate predicateWithBlock:^BOOL(id object, NSDictionary *bindings) {
+        click = [self messageOfType:4 matching:^BOOL(NSDictionary *m) {
+            return [[m valueForKeyPath:@"target.accessibility.id"] isEqual:identifier];
+        }];
+        return click != nil;
+    }];
+    [self waitForExpectations:@[[[XCTNSPredicateExpectation alloc] initWithPredicate:logged object:nil]] timeout:10];
+    XCTAssertEqualObjects(click[@"event"], (@{@"tlEvent": @"click", @"type": @"click"}));
+    XCTAssertEqualObjects(click[@"target"][@"id"], identifier);
+    XCTAssertEqualObjects(click[@"target"][@"idType"], @(-1));
+    XCTAssertEqualObjects(click[@"focusInOffset"], @0);
+    XCTAssertEqualObjects(click[@"target"][@"tlType"], @"canvas");
+    XCTAssertEqualObjects(click[@"target"][@"type"], @"FlutterView");
+    XCTAssertEqualObjects(click[@"target"][@"visitedCount"], @1);
+    XCTAssertEqualObjects(click[@"target"][@"dwell"], @0);
+    XCTAssertEqualObjects(click[@"target"][@"currState"], @{});
+    XCTAssertEqualObjects(click[@"target"][@"prevState"], @{});
+    NSDictionary *position = click[@"target"][@"position"];
+    XCTAssertEqualObjects(position[@"x"], @0);
+    XCTAssertEqualObjects(position[@"y"], @0);
+    XCTAssertGreaterThan([position[@"width"] doubleValue], 0);
+    XCTAssertGreaterThan([position[@"height"] doubleValue], 0);
+    XCTAssertEqual([[position[@"relXY"] componentsSeparatedByString:@","] count], 2u);
+
+    NSPredicate *otherClick = [NSPredicate predicateWithBlock:^BOOL(id object, NSDictionary *bindings) {
+        return [self messageOfType:4 matching:^BOOL(NSDictionary *m) {
+            return [[m valueForKeyPath:@"target.id"] isEqual:untaggedId]
+                || [[m valueForKeyPath:@"target.accessibility.id"] isEqual:doubleTapId];
+        }] != nil;
+    }];
+    XCTestExpectation *noOtherClick = [[XCTNSPredicateExpectation alloc] initWithPredicate:otherClick object:nil];
+    noOtherClick.inverted = YES;
+    [self waitForExpectations:@[noOtherClick] timeout:2];
 }
 
 - (void)testScreenView_returnsNil {

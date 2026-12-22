@@ -107,6 +107,10 @@ class Connect extends StatelessWidget {
               Connect.startTime = DateTime.now().millisecondsSinceEpoch;
 
               if (ConnectHelper.captureScreen) {
+                final semanticsId = _touchedSemanticsIdentifier(
+                  context,
+                  details.position,
+                );
                 logWidgetTree()
                     .then((result) async {
                       var touchedTarget = findTouchedWidget(
@@ -120,7 +124,13 @@ class Connect extends StatelessWidget {
                         gesture: gesture.type,
                         id: wp.widgetPath(),
                         target: touchedTarget,
-                        data: gesture.data,
+                        data:
+                            gesture.data ??
+                            (semanticsId == null
+                                ? null
+                                : {
+                                    'accessibility': {'id': semanticsId},
+                                  }),
                         pointerEvent: upEvent,
                         layoutParameters: result,
                       );
@@ -199,6 +209,29 @@ class Connect extends StatelessWidget {
       }
     }
     return jsonString == "" ? "FlutterSurfaceView" : jsonString;
+  }
+
+  /// The identifier of the innermost [Semantics] widget under [position], if any.
+  static String? _touchedSemanticsIdentifier(
+    final BuildContext context,
+    final Offset position,
+  ) {
+    final RenderObject? renderObject = context.findRenderObject();
+    if (renderObject is! RenderBox) {
+      return null;
+    }
+    final BoxHitTestResult result = BoxHitTestResult();
+    renderObject.hitTest(result, position: renderObject.globalToLocal(position));
+    for (final HitTestEntry entry in result.path) {
+      final target = entry.target;
+      if (target is RenderSemanticsAnnotations) {
+        final identifier = target.properties.identifier;
+        if (identifier != null && identifier.isNotEmpty) {
+          return identifier;
+        }
+      }
+    }
+    return null;
   }
 }
 

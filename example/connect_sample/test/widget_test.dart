@@ -68,10 +68,13 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> tapId(WidgetTester tester, String id) async {
-    await tester.tap(find.bySemanticsIdentifier(id));
+  Future<void> tapFinder(WidgetTester tester, Finder finder) async {
+    await tester.tap(finder);
     await tester.pumpAndSettle();
   }
+
+  Future<void> tapId(WidgetTester tester, String id) =>
+      tapFinder(tester, find.bySemanticsIdentifier(id));
 
   // A tap also posts its pointer events through the plugin.
   List<Object?> signalsLogged() => [
@@ -497,13 +500,21 @@ void main() {
     await tester.longPress(
       find.bySemanticsIdentifier(SampleId.gestureLongPress),
     );
-    expect((await posted())['tlType'], 'tapHold');
+    final tapHold = await posted();
+    expect(tapHold['tlType'], 'tapHold');
+    expect(tapHold['data'], {
+      'accessibility': {'id': SampleId.gestureLongPress},
+    });
 
     final doubleTap = find.bySemanticsIdentifier(SampleId.gestureDoubleTap);
     await tester.tap(doubleTap);
     await tester.pump(const Duration(milliseconds: 100));
     await tester.tap(doubleTap);
-    expect((await posted())['tlType'], 'doubleTap');
+    final doubleTapped = await posted();
+    expect(doubleTapped['tlType'], 'doubleTap');
+    expect(doubleTapped['data'], {
+      'accessibility': {'id': SampleId.gestureDoubleTap},
+    });
 
     await tester.drag(
       find.bySemanticsIdentifier(SampleId.gestureSwipe),
@@ -512,6 +523,9 @@ void main() {
     final swipe = await posted();
     expect(swipe['tlType'], 'swipe');
     expect((swipe['data'] as Map)['direction'], 'left');
+    // iOS writes `accessibility` into every swipe and pinch touch; they keep
+    // their own data only.
+    expect((swipe['data'] as Map).containsKey('accessibility'), isFalse);
 
     // As a driver's pinch: both fingers start on one point and spread.
     final pinchCentre = tester.getCenter(
@@ -529,6 +543,7 @@ void main() {
     final pinch = await posted();
     expect(pinch['tlType'], 'pinch');
     expect((pinch['data'] as Map)['direction'], 'open');
+    expect((pinch['data'] as Map).containsKey('accessibility'), isFalse);
 
     // Two taps further apart than the double-tap timeout stay taps.
     final target = tester.getCenter(
@@ -540,6 +555,9 @@ void main() {
       await finger.up(timeStamp: at + const Duration(milliseconds: 50));
       final tap = await posted();
       expect(tap['tlType'], 'tap');
+      expect(tap['data'], {
+        'accessibility': {'id': SampleId.gestureLongPress},
+      });
       final up = tap['pointerEvent'] as Map<Object?, Object?>;
       expect(up['action'], 'UP');
       expect((up['position'] as Map)['dx'], target.dx);
@@ -562,12 +580,41 @@ void main() {
     await revealAndTap(tester, SampleId.btnShowcaseTap);
     pluginCalls.clear();
     await tapId(tester, SampleId.btnShowcaseTap);
-    final postedId = (argumentsOf('gesture').last as Map)['id'];
-    expect(postedId, isNotEmpty);
+    final posted = (argumentsOf('gesture').last as Map)['data'] as Map;
+    expect(posted['accessibility'], {'id': SampleId.btnShowcaseTap});
     expect(
       labelOf(tester, SampleId.txtShowcaseTaps),
-      'taps: 2 · control id: $postedId',
+      'taps: 2 · control id: ${SampleId.btnShowcaseTap}',
     );
+    semantics.dispose();
+  });
+
+  testWidgets('a tap sends the semantics identifier of the tapped control', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await launch(tester);
+    await tapId(tester, SampleId.tabBehaviour);
+    pluginCalls.clear();
+    await tapId(tester, SampleId.btnOpenShowcase);
+    expect((argumentsOf('gesture').last as Map)['data'], {
+      'accessibility': {'id': SampleId.btnOpenShowcase},
+    });
+
+    await revealAndTap(tester, SampleId.btnShowcaseTap);
+    pluginCalls.clear();
+    await tapId(tester, SampleId.btnShowcaseTap);
+    final tapped = argumentsOf('gesture').last as Map;
+    expect(tapped['data'], {
+      'accessibility': {'id': SampleId.btnShowcaseTap},
+    });
+
+    final untagged = find.textContaining('Every touch inside Connect');
+    await tester.ensureVisible(untagged);
+    await tester.pumpAndSettle();
+    pluginCalls.clear();
+    await tapFinder(tester, untagged);
+    expect((argumentsOf('gesture').last as Map)['data'], isNull);
     semantics.dispose();
   });
 

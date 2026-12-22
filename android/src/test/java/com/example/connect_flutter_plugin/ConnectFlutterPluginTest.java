@@ -1,6 +1,7 @@
 package com.example.connect_flutter_plugin;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -28,7 +29,10 @@ import com.ibm.eo.model.EOMonitoringLevel;
 import com.ibm.eo.util.JsonUtil;
 import com.tl.uic.TLFCache;
 import com.tl.uic.TealeafEOLifecycleObject;
+import com.tl.uic.model.ClientMessageHeader;
 import com.tl.uic.model.Gesture;
+import com.tl.uic.model.GestureControl;
+import com.tl.uic.model.IdType;
 import com.tl.uic.model.ScreenviewType;
 import com.tl.uic.model.kotlin.TLFPerformanceNavigationType;
 import com.tl.uic.util.LayoutUtil;
@@ -291,6 +295,43 @@ public class ConnectFlutterPluginTest {
     private static Map<String, Object> pointer(String action, double dx, double dy, String timestamp) {
         return map("action", action, "position", map("dx", dx, "dy", dy), "pressure", 1.0, "kind", 0,
                 "timestamp", timestamp);
+    }
+
+    @Test
+    public void semanticsIdentifier_readsANonEmptyAccessibilityId() {
+        assertEquals("btn_x", ConnectFlutterPlugin.semanticsIdentifier(map("accessibility", map("id", "btn_x"))));
+        assertNull(ConnectFlutterPlugin.semanticsIdentifier(null));
+        assertNull(ConnectFlutterPlugin.semanticsIdentifier(map("pointer1", map("dx", 1.0))));
+        assertNull(ConnectFlutterPlugin.semanticsIdentifier(map("accessibility", map("id", ""))));
+        assertNull(ConnectFlutterPlugin.semanticsIdentifier(map("accessibility", map("id", 3))));
+    }
+
+    @Test
+    public void tapWithSemanticsIdentifier_namesTheControlAndLogsAClick() throws Exception {
+        final Activity activity = attachActivity();
+        eoCore.when(() -> EOCore.canPostMessage(anyInt())).thenReturn(true);
+        call("pointerEvent", map("action", "UP", "position", map("dx", 10.0, "dy", 20.0),
+                "pressure", 0.0, "kind", 0, "timestamp", "1000"));
+
+        final ArgumentCaptor<ClientMessageHeader> logged = ArgumentCaptor.forClass(ClientMessageHeader.class);
+        try (MockedStatic<TLFCache> cache = Mockito.mockStatic(TLFCache.class)) {
+            plugin.logGestureEvent(activity, "tap", map("id", "/RW/V/RV/MQ/Connect", "target", "TextSpan",
+                    "data", map("accessibility", map("id", "btn_x"))), 1);
+            plugin.logGestureEvent(activity, "tap", map("id", "/RW/V/RV/MQ/Connect", "target", "TextSpan",
+                    "data", null), 1);
+            plugin.logGestureEvent(activity, "doubletap", map("id", "/RW/V/RV/MQ/Connect", "target", "TextSpan",
+                    "data", map("accessibility", map("id", "btn_y"))), 1);
+            cache.verify(() -> TLFCache.addMessage(logged.capture()), Mockito.times(3));
+        }
+
+        verify(connect, Mockito.times(1)).logEvent(any(View.class), anyString(), anyString());
+        verify(connect).logEvent(any(View.class), eq("click"), eq("btn_x"));
+        final GestureControl tagged = ((Gesture) logged.getAllValues().get(0)).getTouches()[0][0].getGestureControl();
+        final GestureControl untagged = ((Gesture) logged.getAllValues().get(1)).getTouches()[0][0].getGestureControl();
+        assertEquals("btn_x", tagged.getId());
+        assertEquals(IdType.ID, tagged.getIdType());
+        assertEquals("/RW/V/RV/MQ/Connect", untagged.getId());
+        assertEquals(IdType.XPATH, untagged.getIdType());
     }
 
     @Test
