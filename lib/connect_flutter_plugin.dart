@@ -2,6 +2,7 @@ import 'dart:async';
 // material_ui does not exist on the Flutter 3.41 floor.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:connect_flutter_plugin/connect_flutter_plugin_helper.dart';
@@ -28,6 +29,8 @@ class Connect extends StatelessWidget {
   static int startTime = DateTime.now().millisecondsSinceEpoch;
 
   static bool isSwiping = false;
+
+  static final _GestureTracker _gestures = _GestureTracker();
 
   // Create an instance of LoggingNavigatorObserver
   static final LoggingNavigatorObserver loggingNavigatorObserver =
@@ -94,9 +97,11 @@ class Connect extends StatelessWidget {
         behavior: HitTestBehavior.translucent,
         child: Listener(
           onPointerUp: (details) {
-            ConnectHelper.pointerEventHelper("UP", details);
+            final Map<String, dynamic> upEvent =
+                ConnectHelper.pointerEventHelper("UP", details);
+            final _Gesture? gesture = _gestures.up(details);
 
-            if (!Connect.isSwiping) {
+            if (!Connect.isSwiping && gesture != null) {
               // Handle onPointerUp event here
               // Start time as reference when there's navigation change
               Connect.startTime = DateTime.now().millisecondsSinceEpoch;
@@ -111,12 +116,12 @@ class Connect extends StatelessWidget {
                         details.position,
                       );
 
-                      // Handle onTap gesture and Pass the result to Connect plugin
                       await PluginConnect.onTlGestureEvent(
-                        gesture: "tap",
+                        gesture: gesture.type,
                         id: wp.widgetPath(),
                         target: touchedTarget,
-                        data: null,
+                        data: gesture.data,
+                        pointerEvent: upEvent,
                         layoutParameters: result,
                       );
                     })
@@ -129,13 +134,16 @@ class Connect extends StatelessWidget {
           },
           onPointerDown: (details) {
             ConnectHelper.pointerEventHelper("DOWN", details);
+            _gestures.down(details);
           },
           onPointerMove: (details) {
             tlLogger.t(
               "Gesture move, swipe event checkForScroll() will fire..",
             );
             ConnectHelper.pointerEventHelper("MOVE", details);
+            _gestures.move(details);
           },
+          onPointerCancel: _gestures.cancel,
           child: child,
         ),
       ),
@@ -191,6 +199,167 @@ class Connect extends StatelessWidget {
       }
     }
     return jsonString == "" ? "FlutterSurfaceView" : jsonString;
+  }
+}
+
+/// A gesture [_GestureTracker] recognised: its type as the SDK names it, and
+/// the swipe or pinch data the native plugins read.
+class _Gesture {
+  const _Gesture(this.type, [this.data]);
+
+  final String type;
+  final Map<String, dynamic>? data;
+}
+
+class _TrackedPointer {
+  _TrackedPointer(PointerDownEvent event, {required this.secondTap})
+    : downPosition = event.position,
+      downTime = event.timeStamp,
+      position = event.position,
+      time = event.timeStamp,
+      velocity = VelocityTracker.withKind(event.kind) {
+    velocity.addPosition(event.timeStamp, event.position);
+    // A timer, as Flutter's long press recognizer: test pointer events carry
+    // no time stamps.
+    _holdTimer = Timer(kLongPressTimeout, () => held = true);
+  }
+
+  final Offset downPosition;
+  final Duration downTime;
+  Offset position;
+  Duration time;
+  final VelocityTracker velocity;
+
+  /// Whether it went down within the double tap timeout of a tap.
+  final bool secondTap;
+
+  /// Whether it stayed down for the long press timeout.
+  bool held = false;
+  late final Timer _holdTimer;
+
+  void end() => _holdTimer.cancel();
+
+  void update(PointerEvent event) {
+    position = event.position;
+    time = event.timeStamp;
+    velocity.addPosition(event.timeStamp, event.position);
+  }
+}
+
+/// Tells a tap, a tap hold, a double tap, a swipe or a pinch from the raw
+/// pointer events the [Connect] widget sees, as the native SDKs name them.
+class _GestureTracker {
+  final Map<int, _TrackedPointer> _pointers = {};
+  int _maxPointers = 0;
+  double _startSpan = 0;
+  double _endSpan = 0;
+  Offset _startFocal = Offset.zero;
+  Offset _endFocal = Offset.zero;
+  // Event time stamps, not a timer: a timer still running after the last tap
+  // would fail every widget test that ends on a tap.
+  Duration? _lastTapUp;
+  Offset _lastTapPosition = Offset.zero;
+
+  double get _span {
+    final positions = _pointers.values.take(2).map((p) => p.position).toList();
+    return (positions[0] - positions[1]).distance;
+  }
+
+  Offset get _focal {
+    final positions = _pointers.values.take(2).map((p) => p.position).toList();
+    return (positions[0] + positions[1]) / 2;
+  }
+
+  void down(PointerDownEvent event) {
+    if (_pointers.isEmpty) {
+      _maxPointers = 0;
+    }
+    _pointers[event.pointer] = _TrackedPointer(
+      event,
+      secondTap:
+          _lastTapUp != null &&
+          event.timeStamp - _lastTapUp! <= kDoubleTapTimeout &&
+          (event.position - _lastTapPosition).distance <= kDoubleTapSlop,
+    );
+    if (_pointers.length > _maxPointers) {
+      _maxPointers = _pointers.length;
+    }
+    if (_pointers.length == 2) {
+      _startSpan = _span;
+      _startFocal = _focal;
+    }
+  }
+
+  void move(PointerMoveEvent event) => _pointers[event.pointer]?.update(event);
+
+  void cancel(PointerCancelEvent event) {
+    if (_pointers.length == 2 && _pointers.containsKey(event.pointer)) {
+      _endSpan = _span;
+      _endFocal = _focal;
+    }
+    _pointers.remove(event.pointer)?.end();
+    _lastTapUp = null;
+  }
+
+  /// The gesture [event] ends, or null while another finger is still down.
+  _Gesture? up(PointerUpEvent event) {
+    final _TrackedPointer? pointer = _pointers[event.pointer];
+    if (pointer == null) {
+      return null;
+    }
+    pointer.update(event);
+    pointer.end();
+    if (_pointers.length == 2) {
+      _endSpan = _span;
+      _endFocal = _focal;
+    }
+    _pointers.remove(event.pointer);
+    if (_pointers.isNotEmpty) {
+      return null;
+    }
+    _lastTapUp = null;
+
+    final Offset velocity = pointer.velocity.getVelocity().pixelsPerSecond;
+    if (_maxPointers >= 2) {
+      final double spread = _endSpan - _startSpan;
+      if (spread.abs() > kTouchSlop) {
+        return _Gesture('pinch', <String, dynamic>{
+          'pointer1': {'dx': _startFocal.dx, 'dy': _startFocal.dy},
+          'pointer2': {'dx': _endFocal.dx, 'dy': _endFocal.dy},
+          'direction': spread > 0 ? 'open' : 'close',
+          'velocity': {'dx': velocity.dx, 'dy': velocity.dy},
+        });
+      }
+      return const _Gesture('tap');
+    }
+
+    final Offset travel = pointer.position - pointer.downPosition;
+    if (travel.distance > kTouchSlop) {
+      final String direction = travel.dx.abs() >= travel.dy.abs()
+          ? (travel.dx < 0 ? 'left' : 'right')
+          : (travel.dy < 0 ? 'up' : 'down');
+      return _Gesture('swipe', <String, dynamic>{
+        'pointer1': {
+          'dx': pointer.downPosition.dx,
+          'dy': pointer.downPosition.dy,
+          'ts': pointer.downTime.inMilliseconds.toString(),
+        },
+        'pointer2': {
+          'dx': pointer.position.dx,
+          'dy': pointer.position.dy,
+          'ts': pointer.time.inMilliseconds.toString(),
+        },
+        'velocity': {'dx': velocity.dx, 'dy': velocity.dy},
+        'direction': direction,
+      });
+    }
+
+    if (pointer.held || pointer.secondTap) {
+      return _Gesture(pointer.held ? 'tapHold' : 'doubleTap');
+    }
+    _lastTapUp = pointer.time;
+    _lastTapPosition = pointer.downPosition;
+    return const _Gesture('tap');
   }
 }
 
@@ -1146,10 +1315,11 @@ class PluginConnect {
 
   /// Handles incoming gesture events from the Flutter engine.
   ///
-  /// [gesture]: The type of gesture, e.g., 'pinch', 'swipe', 'taphold', 'doubletap', or 'tap'.
+  /// [gesture]: The type of gesture, e.g., 'pinch', 'swipe', 'tapHold', 'doubleTap', or 'tap'.
   /// [id]: The unique identifier of the gesture event.
   /// [target]: The target of the gesture event, e.g., a widget ID.
   /// [data]: Additional data associated with the gesture event, if any.
+  /// [pointerEvent]: The pointer-up event that ended the gesture; Android takes the position of a tap, tapHold or doubleTap from it.
   /// [layoutParameters]: Layout parameters associated with the gesture event, if any.
   ///
   /// Throws a [ConnectException] if the gesture type is not supported or if there is an error processing the gesture message.
@@ -1158,15 +1328,25 @@ class PluginConnect {
     required String id,
     required String target,
     Map<String, dynamic>? data,
+    Map<String, dynamic>? pointerEvent,
     List<Map<String, dynamic>>? layoutParameters,
   }) async {
     try {
-      if (["pinch", "swipe", "taphold", "doubletap", "tap"].contains(gesture)) {
+      if ([
+        "pinch",
+        "swipe",
+        "tapHold",
+        "doubleTap",
+        "taphold",
+        "doubletap",
+        "tap",
+      ].contains(gesture)) {
         return await _channel.invokeMethod('gesture', <dynamic, dynamic>{
           'tlType': gesture,
           'id': id,
           'target': target,
           'data': data,
+          'pointerEvent': ?pointerEvent,
           'layoutParameters': layoutParameters ?? <Map<String, dynamic>>[],
         });
       }

@@ -1,5 +1,6 @@
 package com.example.connect_flutter_plugin;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -24,7 +25,9 @@ import com.acoustic.connect.android.connectmod.model.Identification;
 import com.ibm.eo.EOCore;
 import com.ibm.eo.EOLifecycleObject;
 import com.ibm.eo.model.EOMonitoringLevel;
+import com.tl.uic.TLFCache;
 import com.tl.uic.TealeafEOLifecycleObject;
+import com.tl.uic.model.Gesture;
 import com.tl.uic.model.ScreenviewType;
 import com.tl.uic.model.kotlin.TLFPerformanceNavigationType;
 import com.tl.uic.util.LayoutUtil;
@@ -241,6 +244,51 @@ public class ConnectFlutterPluginTest {
 
         verify(result).success(null);
         verifyNoInteractions(connect);
+    }
+
+    @Test
+    public void gesture_postsTheCurrentPageAsTouchedOn() throws Exception {
+        final Activity activity = attachActivity();
+        eoCore.when(() -> EOCore.canPostMessage(anyInt())).thenReturn(true);
+        when(connect.getCurrentLogicalPageName()).thenReturn("Gestures");
+        final Map<String, Object> data = map(
+                "pointer1", map("dx", 10.0, "dy", 20.0, "ts", "1"),
+                "pointer2", map("dx", 30.0, "dy", 20.0, "ts", "2"),
+                "velocity", map("dx", 1.0, "dy", 0.0),
+                "direction", "right");
+
+        try (MockedStatic<TLFCache> cache = Mockito.mockStatic(TLFCache.class)) {
+            plugin.logGestureEvent(activity, "swipe", map("id", "id", "target", "target", "data", data), 0);
+
+            final ArgumentCaptor<Gesture> gesture = ArgumentCaptor.forClass(Gesture.class);
+            cache.verify(() -> TLFCache.addMessage(gesture.capture()));
+            assertEquals("Gestures", gesture.getValue().getTouchedOnLogicalPageName());
+        }
+    }
+
+    @Test
+    public void gesture_tapTakesItsOwnUpEventNotTheLatestPointerEvent() throws Exception {
+        final Activity activity = attachActivity();
+        eoCore.when(() -> EOCore.canPostMessage(anyInt())).thenReturn(true);
+        when(connect.getPixelDensity()).thenReturn(1f);
+        call("pointerEvent", pointer("MOVE", 300.0, 600.0, "2000"));
+        final Map<String, Object> up = pointer("UP", 40.0, 80.0, "1000");
+
+        try (MockedStatic<TLFCache> cache = Mockito.mockStatic(TLFCache.class)) {
+            plugin.logGestureEvent(activity, "tap", map("id", "id", "target", "target", "pointerEvent", up), 0);
+
+            final ArgumentCaptor<Gesture> captor = ArgumentCaptor.forClass(Gesture.class);
+            cache.verify(() -> TLFCache.addMessage(captor.capture()));
+            final Gesture gesture = captor.getValue();
+            assertEquals("ACTION_UP", gesture.getEventInfo().getType());
+            assertEquals(40, gesture.getTouches()[0][0].getPosition().getX());
+            assertEquals(80, gesture.getTouches()[0][0].getPosition().getY());
+        }
+    }
+
+    private static Map<String, Object> pointer(String action, double dx, double dy, String timestamp) {
+        return map("action", action, "position", map("dx", dx, "dy", dy), "pressure", 1.0, "kind", 0,
+                "timestamp", timestamp);
     }
 
     @Test

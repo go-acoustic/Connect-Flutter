@@ -1309,7 +1309,6 @@ public class ConnectFlutterPlugin implements FlutterPlugin, ActivityAware, Metho
                             Connect.INSTANCE.getGesturePlaceHolder().take(); // Remove placeholder (not needed?)
                         }
                         logGestureEvent(activity, tlType, args, EOCore.getDefaultLogLevel());
-                        lastPointerEvent = null;
                     } else {
                         Connect.INSTANCE.logGestureEvent(activity, motionEvent(), tlType, lastPage);
                     }
@@ -1707,7 +1706,8 @@ public class ConnectFlutterPlugin implements FlutterPlugin, ActivityAware, Metho
                 return;
             }
         } else {
-            if ((motionEvent1 = motionEvent()) == null) {
+            final Object upEvent = checkForParameter(args, "pointerEvent");
+            if ((motionEvent1 = upEvent != null ? motionEvent(upEvent) : motionEvent()) == null) {
                 return;
             }
         }
@@ -1723,6 +1723,7 @@ public class ConnectFlutterPlugin implements FlutterPlugin, ActivityAware, Metho
             // Just remove from queue for now.
             //}
             gesture.setLogLevel(logLevel);
+            gesture.setTouchedOnLogicalPageName(Connect.INSTANCE.getCurrentLogicalPageName());
 
             final EventInfo eventInfo = new EventInfo();
             eventInfo.setTlEvent(eventType);

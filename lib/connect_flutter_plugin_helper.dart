@@ -994,7 +994,10 @@ class ConnectHelper {
     }
   }
 
-  static void pointerEventHelper(String action, PointerEvent pe) {
+  static Map<String, dynamic> pointerEventHelper(
+    String action,
+    PointerEvent pe,
+  ) {
     final String json = jsonEncode(pe, toEncodable: encodeJsonPointerEvent);
     final Map<String, dynamic> fields = jsonDecode(json);
 
@@ -1005,6 +1008,7 @@ class ConnectHelper {
     }
     fields['action'] = action;
     PluginConnect.onTlPointerEvent(fields: fields);
+    return fields;
   }
 
   static Map<String, dynamic> errorDetailsHelper(

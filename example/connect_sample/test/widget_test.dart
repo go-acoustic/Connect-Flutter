@@ -472,6 +472,86 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('the plugin posts each Gestures gesture under its SDK name', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await openShowcase(tester);
+    await revealAndTap(tester, SampleId.btnOpenGestures);
+
+    // The plugin posts a gesture after the next frame logs the screen.
+    Future<Map<Object?, Object?>> posted() async {
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 3; i++) {
+        tester.binding.scheduleFrame();
+        await tester.pump();
+      }
+      final gestures = argumentsOf('gesture');
+      expect(gestures, isNotEmpty);
+      final last = gestures.last as Map<Object?, Object?>;
+      pluginCalls.clear();
+      return last;
+    }
+
+    pluginCalls.clear();
+    await tester.longPress(
+      find.bySemanticsIdentifier(SampleId.gestureLongPress),
+    );
+    expect((await posted())['tlType'], 'tapHold');
+
+    final doubleTap = find.bySemanticsIdentifier(SampleId.gestureDoubleTap);
+    await tester.tap(doubleTap);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(doubleTap);
+    expect((await posted())['tlType'], 'doubleTap');
+
+    await tester.drag(
+      find.bySemanticsIdentifier(SampleId.gestureSwipe),
+      const Offset(-200, 0),
+    );
+    final swipe = await posted();
+    expect(swipe['tlType'], 'swipe');
+    expect((swipe['data'] as Map)['direction'], 'left');
+
+    // As a driver's pinch: both fingers start on one point and spread.
+    final pinchCentre = tester.getCenter(
+      find.bySemanticsIdentifier(SampleId.gesturePinchZoom),
+    );
+    final left = await tester.startGesture(pinchCentre);
+    final right = await tester.startGesture(pinchCentre);
+    for (var step = 0; step < 5; step++) {
+      await left.moveBy(const Offset(-10, 0));
+      await right.moveBy(const Offset(10, 0));
+      await tester.pump();
+    }
+    await left.up();
+    await right.up();
+    final pinch = await posted();
+    expect(pinch['tlType'], 'pinch');
+    expect((pinch['data'] as Map)['direction'], 'open');
+
+    // Two taps further apart than the double-tap timeout stay taps.
+    final target = tester.getCenter(
+      find.bySemanticsIdentifier(SampleId.gestureLongPress),
+    );
+    for (final at in const [Duration(seconds: 10), Duration(seconds: 11)]) {
+      final finger = await tester.createGesture();
+      await finger.down(target, timeStamp: at);
+      await finger.up(timeStamp: at + const Duration(milliseconds: 50));
+      final tap = await posted();
+      expect(tap['tlType'], 'tap');
+      final up = tap['pointerEvent'] as Map<Object?, Object?>;
+      expect(up['action'], 'UP');
+      expect((up['position'] as Map)['dx'], target.dx);
+      expect((up['position'] as Map)['dy'], target.dy);
+      expect(
+        up['timestamp'],
+        (at + const Duration(milliseconds: 50)).inMicroseconds.toString(),
+      );
+    }
+    semantics.dispose();
+  });
+
   testWidgets('the tap counter counts the taps and prints the posted id', (
     tester,
   ) async {
