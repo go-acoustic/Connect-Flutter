@@ -185,6 +185,17 @@ static id OrNull(id value) {
     return nil;
 }
 
+/** Waits for a message of this type that work the plugin queues gives to logJSONMessagePayloadStr:. */
+- (NSDictionary *)waitForMessageOfType:(NSInteger)type matching:(BOOL (^)(NSDictionary *message))match {
+    NSArray *call = [self waitForCallTo:@"logJSONMessagePayloadStr:" matching:^BOOL(NSArray *a) {
+        NSData *data = [a[0] isKindOfClass:[NSString class]] ? [a[0] dataUsingEncoding:NSUTF8StringEncoding] : nil;
+        NSDictionary *json = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+        return [json isKindOfClass:[NSDictionary class]] && [json[@"type"] integerValue] == type && match(json);
+    }];
+    NSData *data = [call[0] dataUsingEncoding:NSUTF8StringEncoding];
+    return data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+}
+
 /** Waits for work the plugin queues on the main queue (logScreenLayout) to reach the SDK. */
 - (NSArray *)waitForCallTo:(NSString *)selector matching:(BOOL (^)(NSArray *arguments))match {
     __block NSArray *found = nil;
@@ -292,9 +303,10 @@ static id OrNull(id value) {
 }
 
 // gesture and screenView queue their work on a background queue. PR 36 found that work stalled in
-// this test host, so these two tests check only the answer. A tap after a pointer UP (CA-164568)
-// and a screen view without layout parameters (CA-164569) do reach the SDK here; no test shows a
-// screen view with layout parameters reaching it.
+// this test host, so these two tests check only the answer. A tap after a pointer UP (CA-164568),
+// a screen view without layout parameters (CA-164569) and screen views with an empty layout and a
+// referrer (CA-164570) do reach the SDK here; no test shows a screen view with controls in its
+// layout parameters reaching it.
 
 - (void)testGesture_returnsNil {
     NSDictionary *args = @{
@@ -423,6 +435,26 @@ static id OrNull(id value) {
     id result = [self invoke:@"screenview" arguments:args];
 
     XCTAssertNil(result, @"screenView answers before its delayed work runs");
+}
+
+- (void)testScreenView_logsEachLoadWithTheReferrerSent {
+    NSString *first = [self uniqueName:@"Screen"];
+    NSString *second = [self uniqueName:@"Screen"];
+
+    [self invoke:@"screenview" arguments:@{@"tlType": @"LOAD", @"logicalPageName": first, @"layoutParameters": @[], @"referrer": @"Before"}];
+    NSDictionary *firstLoad = [self waitForMessageOfType:2 matching:^BOOL(NSDictionary *m) {
+        return [m[@"screenview"][@"name"] isEqual:first];
+    }];
+    // Nothing on screen changes between the two LOADs.
+    [self invoke:@"screenview" arguments:@{@"tlType": @"LOAD", @"logicalPageName": second, @"layoutParameters": @[], @"referrer": first}];
+    NSDictionary *secondLoad = [self waitForMessageOfType:2 matching:^BOOL(NSDictionary *m) {
+        return [m[@"screenview"][@"name"] isEqual:second];
+    }];
+    XCTAssertEqualObjects(firstLoad[@"screenview"][@"referrer"], @"Before");
+    XCTAssertEqualObjects(secondLoad[@"screenview"][@"referrer"], first);
+    XCTAssertNotNil([self waitForMessageOfType:10 matching:^BOOL(NSDictionary *m) {
+        return [m[@"layout"][@"name"] isEqual:second];
+    }]);
 }
 
 // A direct PluginConnect.onScreenview sends no layout parameters (CA-164569).

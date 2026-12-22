@@ -850,13 +850,7 @@
         [tlImage updateWithImage:maskedScreenshot];
     }
     
-    NSString *originalHash = [tlImage getOriginalHash];
-    
-    if ([_lastHash isEqualToString:originalHash]) {
-        NSLog(@"Not logging screenview as unmasked screen has not updated, hash: %@", originalHash);
-        return;
-    }
-    _lastHash = originalHash;
+    _lastHash = [tlImage getOriginalHash];
     
     NSString *hash = tlImage == nil ? @"" : [tlImage getHash];
     NSString *base64ImageString = tlImage == nil ? @"" : [tlImage getBase64String];
@@ -1066,7 +1060,8 @@
       }
     }
 
-    [self tlScreenviewAndLayout:tlType addRef:nil addLayouts:(NSArray *)layouts addLogicalPageName:logicalPageName];
+    NSObject *referrer = args[@"referrer"];
+    [self tlScreenviewAndLayout:tlType addRef:[referrer isKindOfClass:[NSString class]] ? (NSString *) referrer : nil addLayouts:(NSArray *)layouts addLogicalPageName:logicalPageName];
      
     NSLog(@"Screenview, tlType: %@", tlType);
   });

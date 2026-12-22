@@ -36,7 +36,7 @@ class ShowcaseScreen extends StatelessWidget {
             const BodyText(
               'Every route pushed on a navigator with the Connect observer '
               'logs a screen view under its RouteSettings.name. Its referrer '
-              'is the last screen logged on Android and "none" on iOS.',
+              'is the screen shown before it.',
             ),
             ContractButton(
               id: SampleId.btnShowcaseOpenDetail,
