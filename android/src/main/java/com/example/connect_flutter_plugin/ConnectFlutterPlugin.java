@@ -56,6 +56,7 @@ import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -1170,10 +1171,26 @@ public class ConnectFlutterPlugin implements FlutterPlugin, ActivityAware, Metho
     void tlLogSignalMessage(Object args) throws Exception {
         LOGGER.log(Level.INFO, "Connect message logSignal event");
 
-        final HashMap<String, Object> customData = parameter(args, "data");
+        final HashMap<String, Object> customData = withJsonValues(parameter(args, "data"));
         final Integer logLevel = parameter(args, "loglevel");
 
         Connect.INSTANCE.logSignal(customData, logLevel == null ? EOCore.getDefaultLogLevel() : logLevel);
+    }
+
+    /**
+     * The SDK posts only string, boolean, number, JSONObject and JSONArray values of a signal, so the
+     * method channel's maps and lists become JSONObject and JSONArray, with their nested values.
+     */
+    static HashMap<String, Object> withJsonValues(HashMap<String, Object> data) {
+        if (data == null) {
+            return null;
+        }
+        final HashMap<String, Object> values = new HashMap<>();
+        for (Map.Entry<String, Object> entry : data.entrySet()) {
+            final Object value = entry.getValue();
+            values.put(entry.getKey(), value instanceof Map || value instanceof Collection ? JSONObject.wrap(value) : value);
+        }
+        return values;
     }
 
     /**

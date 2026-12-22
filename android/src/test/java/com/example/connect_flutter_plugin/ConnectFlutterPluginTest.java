@@ -25,6 +25,7 @@ import com.acoustic.connect.android.connectmod.model.Identification;
 import com.ibm.eo.EOCore;
 import com.ibm.eo.EOLifecycleObject;
 import com.ibm.eo.model.EOMonitoringLevel;
+import com.ibm.eo.util.JsonUtil;
 import com.tl.uic.TLFCache;
 import com.tl.uic.TealeafEOLifecycleObject;
 import com.tl.uic.model.Gesture;
@@ -48,6 +49,7 @@ import org.robolectric.annotation.Config;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -467,6 +469,26 @@ public class ConnectFlutterPluginTest {
 
         verify(connect).logSignal(data, 2);
         verify(result).success(null);
+    }
+
+    @Test
+    public void logSignal_keepsNestedMapsAndLists() throws Exception {
+        final HashMap<String, Object> cart = new HashMap<>(map("items", 3, "total", 24.99, "coupon", null));
+        final ArrayList<Object> audience = new ArrayList<>(List.of(
+                map("name", "Account Name", "value", "Acme Corp"), map("name", "Account ID", "value", "4815162342")));
+        final HashMap<String, Object> data = new HashMap<>(map("cart", cart, "audience", audience,
+                "signalType", "pageview"));
+
+        call("logSignal", map("data", data));
+
+        final ArgumentCaptor<HashMap<String, Object>> sent = ArgumentCaptor.forClass(HashMap.class);
+        verify(connect).logSignal(sent.capture(), anyInt());
+        final JSONObject posted = JsonUtil.getHashValues(sent.getValue());
+        assertEquals("pageview", posted.getString("signalType"));
+        assertEquals(3, posted.getJSONObject("cart").get("items"));
+        assertEquals(24.99, posted.getJSONObject("cart").get("total"));
+        assertSame(JSONObject.NULL, posted.getJSONObject("cart").opt("coupon"));
+        assertEquals("4815162342", posted.getJSONArray("audience").getJSONObject(1).getString("value"));
     }
 
     @Test
