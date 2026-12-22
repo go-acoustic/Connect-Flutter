@@ -1225,17 +1225,33 @@ class PluginConnect {
   /// Parameters:
   /// - [eventName]: The name of the custom event.
   /// - [customData]: A map containing additional custom data for the event (optional).
+  ///   Values are strings, finite numbers, booleans or null; any other value throws a
+  ///   [ConnectException] and nothing is logged. iOS posts them with their JSON types;
+  ///   Android's custom event takes strings, so Android posts their text.
   /// - [logLevel]: The log level for the custom event (optional).
   ///
   /// Throws:
   /// - [ConnectException]: If there is an issue processing the custom event message.
   static Future<void> tlApplicationCustomEvent({
     required String? eventName,
-    Map<String, String?>? customData,
+    Map<String, Object?>? customData,
     int? logLevel,
   }) async {
     if (eventName == null) {
       throw ConnectException.create(code: 6, msg: 'eventName is null');
+    }
+    final List<String> invalid = [
+      for (final MapEntry<String, Object?> entry
+          in customData?.entries ?? const <MapEntry<String, Object?>>[])
+        if (!_isCustomEventValue(entry.value)) entry.key,
+    ];
+    if (invalid.isNotEmpty) {
+      throw ConnectException.create(
+        code: 6,
+        msg:
+            'customData values must be strings, finite numbers, booleans or null: '
+            '${invalid.join(', ')}',
+      );
     }
     try {
       await _channel.invokeMethod('customevent', {
@@ -1250,6 +1266,12 @@ class PluginConnect {
       );
     }
   }
+
+  static bool _isCustomEventValue(Object? value) =>
+      value == null ||
+      value is String ||
+      value is bool ||
+      (value is num && value.isFinite);
 
   ///
   /// For Application level handled exception

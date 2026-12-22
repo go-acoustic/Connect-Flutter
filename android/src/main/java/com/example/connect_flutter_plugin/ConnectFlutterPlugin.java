@@ -1153,8 +1153,16 @@ public class ConnectFlutterPlugin implements FlutterPlugin, ActivityAware, Metho
         LOGGER.log(Level.INFO, "Connect message logSignal event");
 
         final String eventName = checkForParameter(args, "eventname");
-        final HashMap<String, String> customData = parameter(args, "data");
+        final HashMap<String, Object> data = parameter(args, "data");
         final Integer logLevel = parameter(args, "loglevel");
+
+        HashMap<String, String> customData = null;
+        if (data != null) {
+            customData = new HashMap<>();
+            for (Map.Entry<String, Object> entry : data.entrySet()) {
+                customData.put(entry.getKey(), entry.getValue() == null ? null : String.valueOf(entry.getValue()));
+            }
+        }
 
         Connect.INSTANCE.logCustomEvent(eventName, customData, logLevel == null ? EOCore.getDefaultLogLevel() : logLevel);
     }

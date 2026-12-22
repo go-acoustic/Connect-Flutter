@@ -612,7 +612,7 @@ void main() {
     expect(argumentsOf('customevent').single, {
       'eventname': 'demoCustomEvent',
       'loglevel': 1,
-      'data': {'tier': 'pro', 'isTrial': 'false', 'seats': '2'},
+      'data': {'tier': 'pro', 'isTrial': false, 'seats': 2},
     });
 
     failingMethods.add('customevent');

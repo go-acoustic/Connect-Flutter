@@ -430,6 +430,25 @@ public class ConnectFlutterPluginTest {
     }
 
     @Test
+    public void customEvent_postsBoolAndNumberValuesAsText() {
+        final HashMap<String, Object> data = new HashMap<>();
+        data.put("tier", "pro");
+        data.put("isTrial", false);
+        data.put("seats", 2);
+        data.put("note", null);
+
+        call("customevent", map("eventname", "demoCustomEvent", "data", data, "loglevel", 1));
+
+        final HashMap<String, String> posted = new HashMap<>();
+        posted.put("tier", "pro");
+        posted.put("isTrial", "false");
+        posted.put("seats", "2");
+        posted.put("note", null);
+        verify(connect).logCustomEvent("demoCustomEvent", posted, 1);
+        verify(result).success(null);
+    }
+
+    @Test
     public void customEvent_withoutLevel_usesDefaultLevel() {
         eoCore.when(EOCore::getDefaultLogLevel).thenReturn(5);
 

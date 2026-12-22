@@ -213,12 +213,12 @@ class _TextCaptureCardState extends State<_TextCaptureCard>
   }
 }
 
-/// The plugin's custom event takes string values only, so the React Native
-/// sample's `isTrial: false` and `seats: 2` are sent as text.
-const Map<String, String> _customEventValues = {
+/// The React Native sample's values, with their types: iOS posts them as JSON
+/// types, Android as text.
+const Map<String, Object> _customEventValues = {
   'tier': 'pro',
-  'isTrial': 'false',
-  'seats': '2',
+  'isTrial': false,
+  'seats': 2,
 };
 
 /// Shared with Verification, as in the React Native sample.

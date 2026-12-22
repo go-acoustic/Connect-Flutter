@@ -438,6 +438,22 @@ static id OrNull(id value) {
     XCTAssertEqualObjects(message[@"customData"][@"data"], @{@"orderId": @"145667"});
 }
 
+- (void)testCustomEvent_withoutLogLevel_keepsBoolAndNumberTypes {
+    NSString *name = [self uniqueName:@"demoCustomEvent"];
+
+    [self invoke:@"customevent" arguments:@{@"eventname": name, @"loglevel": [NSNull null], @"data": @{@"tier": @"pro", @"isTrial": @NO, @"seats": @2}}];
+
+    NSDictionary *data = [self messageOfType:5 matching:^BOOL(NSDictionary *m) {
+        return [m[@"customData"][@"name"] isEqual:name];
+    }][@"customData"][@"data"];
+    XCTAssertEqualObjects(data[@"tier"], @"pro");
+    XCTAssertEqual(CFGetTypeID((__bridge CFTypeRef)data[@"isTrial"]), CFBooleanGetTypeID());
+    XCTAssertEqualObjects(data[@"isTrial"], @NO);
+    XCTAssertTrue([data[@"seats"] isKindOfClass:[NSNumber class]]);
+    XCTAssertNotEqual(CFGetTypeID((__bridge CFTypeRef)data[@"seats"]), CFBooleanGetTypeID());
+    XCTAssertEqualObjects(data[@"seats"], @2);
+}
+
 - (void)testCustomEvent_withLogLevel_callsLogEventWithThatLevel {
     NSString *name = [self uniqueName:@"checkout"];
 
