@@ -522,6 +522,39 @@ static id OrNull(id value) {
     }]);
 }
 
+- (NSUInteger)loadsOf:(NSString *)page {
+    return [[self messagesOfType:2] filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSDictionary *m, NSDictionary *bindings) {
+        return [m[@"screenview"][@"name"] isEqual:page] && [m[@"screenview"][@"type"] isEqual:@"LOAD"];
+    }]].count;
+}
+
+// CA-161164: the Connect SDK refuses a LOAD of the screen on display until an UNLOAD (E2E SV-05).
+- (void)testScreenView_relogOfTheScreenOnDisplayIsNotPosted {
+    NSString *page = [self uniqueName:@"Catalog"];
+    NSDictionary *load = @{@"tlType": @"LOAD", @"logicalPageName": page, @"layoutParameters": @[], @"referrer": @"Screen Views"};
+
+    [self invoke:@"screenview" arguments:load];
+    [self waitForMessageOfType:2 matching:^BOOL(NSDictionary *m) { return [m[@"screenview"][@"name"] isEqual:page]; }];
+    [self invoke:@"screenview" arguments:@{@"tlType": @"LOAD", @"logicalPageName": page.uppercaseString, @"layoutParameters": @[], @"referrer": @"Screen Views"}];
+    [self invoke:@"screenview" arguments:load];
+
+    NSPredicate *relogged = [NSPredicate predicateWithBlock:^BOOL(id object, NSDictionary *bindings) {
+        return [self loadsOf:page] + [self loadsOf:page.uppercaseString] > 1;
+    }];
+    XCTestExpectation *noRelog = [[XCTNSPredicateExpectation alloc] initWithPredicate:relogged object:nil];
+    noRelog.inverted = YES;
+    [self waitForExpectations:@[noRelog] timeout:2];
+
+    // An UNLOAD ends the visit, also under a name other than the LOAD's: the navigator observer
+    // UNLOADs a route under its route name, which an AutoLayout DisplayName renames in the LOAD.
+    [self invoke:@"logScreenViewContextUnLoad" arguments:@{@"name": [self uniqueName:@"/route"], @"referrer": @"Screen Views"}];
+    [self invoke:@"screenview" arguments:load];
+    NSPredicate *loadedAgain = [NSPredicate predicateWithBlock:^BOOL(id object, NSDictionary *bindings) {
+        return [self loadsOf:page] == 2;
+    }];
+    [self waitForExpectations:@[[[XCTNSPredicateExpectation alloc] initWithPredicate:loadedAgain object:nil]] timeout:10];
+}
+
 // A direct PluginConnect.onScreenview sends no layout parameters (CA-164569).
 - (void)testScreenView_withoutLayoutParameters_logsALayoutWithNoControls {
     NSString *page = [self uniqueName:@"DirectSend"];

@@ -62,6 +62,8 @@
     PointerEvent *_lastMotionUpEvent;
     NSString *_lastScreen;
     long _lastDown;
+    NSString *_screenOnDisplay;
+    NSString *_screenOnDisplaySession;
 }
 
 /**
@@ -697,6 +699,32 @@
 
         NSString *cllasss = logicalPageName == nil ? @"Flutter" : [NSString stringWithFormat:@"Flutter_%@", logicalPageName];
         [[ConnectCustomEvent sharedInstance] logScreenViewContext:logicalPageName withClass:cllasss applicationContext:ConnectScreenViewTypeUnload referrer:referrer];
+        _screenOnDisplay = nil;
+}
+
+/**
+ * CA-161164: the Connect SDK's name rule for the screen on display, which the Android plugin gets
+ * from its SDK. A LOAD or VISIT named like the last one logged in this session, case ignored, with
+ * no UNLOAD since, is refused. Any UNLOAD ends the visit, as on Android: the navigator observer
+ * UNLOADs a route under its route name, which an AutoLayout DisplayName can rename in its LOAD.
+ * Records the screen view otherwise. Main thread only.
+ *
+ * @return YES when the screen view must not be logged.
+ */
+- (BOOL) refusesScreenview:(NSObject *) type named:(NSString *) name {
+    if ([@"UNLOAD" isEqual:type]) {
+        _screenOnDisplay = nil;
+        return NO;
+    }
+    BOOL onDisplay = _screenOnDisplay != nil && [_screenOnDisplay caseInsensitiveCompare:name] == NSOrderedSame;
+    NSString *session = [[ConnectApplicationHelper sharedInstance] currentSessionId];
+    if (onDisplay && (session == _screenOnDisplaySession || [session isEqualToString:_screenOnDisplaySession])) {
+        NSLog(@"Screen view not logged: %@ is already on display", name);
+        return YES;
+    }
+    _screenOnDisplay = name;
+    _screenOnDisplaySession = session;
+    return NO;
 }
 
 /**
@@ -1067,10 +1095,14 @@
  */
 - (void) tlScreenview: (NSDictionary *) args {
   unsigned long long offset = [self sessionOffset];
+  NSObject *name = [args isKindOfClass:[NSDictionary class]] ? args[@"logicalPageName"] : nil;
+  if ([name isKindOfClass:[NSString class]] && ((NSString *) name).length > 0 && [self refusesScreenview:args[@"tlType"] named:(NSString *) name]) {
+    return;
+  }
   // Delay to ensure UI screen is fully rendered
   double delayInSeconds = 0.5;
   dispatch_time_t popTime = dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delayInSeconds * NSEC_PER_SEC));
-  dispatch_after(popTime, dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_BACKGROUND, 0), ^{
+  dispatch_after(popTime, dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
     // Code to be executed after a delay of 0.5 seconds (500 milliseconds)
     NSString *tlType = (NSString *) [self checkForParameter:args withKey:@"tlType"];
     NSString *logicalPageName = (NSString *) [self checkForParameter:args withKey:@"logicalPageName"];
@@ -1234,7 +1266,7 @@ NSString *processString(NSString *inputString) {
     unsigned long long offset = [self sessionOffset];
     NSObject *upArg = args[@"pointerEvent"];
     PointerEvent *upEvent = [upArg isKindOfClass:[NSDictionary class]] ? [self getPointerEvent:(NSDictionary *) upArg] : _lastMotionUpEvent;
-    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_BACKGROUND, 0), ^{
+    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
         @try {
             NSString *tlType = (NSString *) [self checkForParameter:args withKey:@"tlType"];
             NSString *wid    = (NSString *) [self checkForParameter:args withKey:@"id"];

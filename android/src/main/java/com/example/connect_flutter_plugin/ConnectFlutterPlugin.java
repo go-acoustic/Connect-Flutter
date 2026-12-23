@@ -90,8 +90,6 @@ import io.flutter.plugin.common.MethodChannel.Result;
 // --- Start of (possibly some) code to be moved out.
 
 class ScreenUtil {
-    private final static boolean dumpFile = false;
-    private final static boolean dumpImage = false;
     private final static int imageItems = 6;
 
     static byte[] obscureAndCompress(Bitmap bitmap, List<Position> maskedPositions) {
@@ -105,20 +103,6 @@ class ScreenUtil {
         } catch (Throwable t) {
             LogInternal.logException(TealeafEOLifecycleObject.getInstance().name(), t);
             return null;
-        }
-    }
-
-    static void saveScreenImage(String md5, byte[] imageBytes) {
-        if (dumpFile) {
-            final int fileSize = imageBytes.length;
-            final String fileName = "ss-" + md5 + "." + EnhancedImageUtil.getImageType();
-
-            ConnectFlutterPlugin.LOGGER.log(Level.INFO, "screenshot name: " + fileName +
-                    ", file size: " + fileSize);
-
-            if (fileSize != 0) {
-                FileUtil.saveImage(fileName, imageBytes);
-            }
         }
     }
 
@@ -437,10 +421,6 @@ class ScreenUtil {
                     ConnectFlutterPlugin.LOGGER.log(Level.INFO, "*#* image name: " + filename + ", size: " +
                             imageFileBytes.length + ", w: " + bitmap.getWidth() + ", h: " + bitmap.getHeight());
 
-                    if (dumpImage) {
-                        FileUtil.saveImage(filename, imageFileBytes);
-                    }
-
                     image = new Image(imageFileBytes);
                     image.setType("image");
                     image.setValue(md5);
@@ -464,8 +444,6 @@ class ScreenUtil {
             final String currentLayoutName = currentName;
 
             try {
-                saveScreenImage(currentName, imageBytes);
-
                 if (!TextUtils.isEmpty(Connect.INSTANCE.getCurrentLogicalPageName())) {
                     layout.setName(currentLayoutName);
                 } else {
@@ -836,7 +814,6 @@ public class ConnectFlutterPlugin implements FlutterPlugin, ActivityAware, Metho
         String moduleName;
 
         LOGGER.log(Level.INFO, "onMethodCall: " + request + ", args: " + argString);
-        FileUtil.setPermissionToWrite(getActivity());
 
         try {
             switch (call.method.toLowerCase(Locale.ROOT)) {

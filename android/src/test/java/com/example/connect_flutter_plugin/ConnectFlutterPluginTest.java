@@ -16,6 +16,7 @@ import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.robolectric.Shadows.shadowOf;
 
 import android.app.Activity;
 import android.os.Build;
@@ -94,10 +95,6 @@ public class ConnectFlutterPluginTest {
         tealeafLifecycle = mock(TealeafEOLifecycleObject.class);
         lifecycle.when(TealeafEOLifecycleObject::getInstance).thenReturn(tealeafLifecycle);
 
-        // Every call first checks the write permission, which FileUtil caches in a static field.
-        // Without an activity the first check throws, so the tests start from a cached "false".
-        FileUtil.writeFilesEnabled = false;
-
         plugin = new ConnectFlutterPlugin();
         result = mock(Result.class);
     }
@@ -175,6 +172,15 @@ public class ConnectFlutterPluginTest {
         call("getPlatformVersion", null);
 
         verify(result).success("Android " + Build.VERSION.RELEASE);
+    }
+
+    @Test
+    public void methodCall_requestsNoPermission() {
+        final Activity activity = attachActivity();
+
+        call("getPlatformVersion", null);
+
+        assertNull(shadowOf(activity).getLastRequestedPermission());
     }
 
     @Test
