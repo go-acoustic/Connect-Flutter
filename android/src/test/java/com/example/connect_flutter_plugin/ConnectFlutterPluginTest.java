@@ -56,6 +56,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.TimeUnit;
 
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding;
 import io.flutter.plugin.common.MethodCall;
@@ -116,11 +118,27 @@ public class ConnectFlutterPluginTest {
     }
 
     @After
-    public void tearDown() {
-        valueUtil.close();
-        layoutUtil.close();
-        lifecycle.close();
-        eoCore.close();
+    public void tearDown() throws Exception {
+        try {
+            stopBackgroundWork();
+        } finally {
+            valueUtil.close();
+            layoutUtil.close();
+            lifecycle.close();
+            eoCore.close();
+        }
+    }
+
+    // A screenview's screenshot task posts to the main looper 500 ms later; left running, a later
+    // test's activity setup runs it and throws.
+    private void stopBackgroundWork() throws Exception {
+        final Field field = ConnectFlutterPlugin.class.getDeclaredField("_executorPool");
+        field.setAccessible(true);
+        final ExecutorService executor = (ExecutorService) field.get(plugin);
+        if (executor != null) {
+            executor.shutdownNow();
+            assertTrue("plugin background work did not stop", executor.awaitTermination(5, TimeUnit.SECONDS));
+        }
     }
 
     private void call(String method, Object args) {

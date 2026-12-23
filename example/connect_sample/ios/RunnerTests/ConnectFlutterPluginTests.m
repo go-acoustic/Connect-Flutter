@@ -675,6 +675,25 @@ static id OrNull(id value) {
     XCTAssertLessThanOrEqual([gesture[@"offset"] unsignedLongLongValue], after);
 }
 
+- (void)testException_postsUnhandledAsAJSONBoolean {
+    NSString *unhandledName = [self uniqueName:@"StateError"];
+    NSString *handledName = [self uniqueName:@"FormatException"];
+
+    [self invoke:@"exception" arguments:@{@"name": unhandledName, @"message": @"m", @"stacktrace": @"s", @"handled": @NO}];
+    [self invoke:@"exception" arguments:@{@"name": handledName, @"message": @"m", @"stacktrace": @"s", @"handled": @YES}];
+
+    id unhandled = [self messageOfType:6 matching:^BOOL(NSDictionary *m) {
+        return [m[@"exception"][@"name"] isEqual:unhandledName];
+    }][@"exception"][@"unhandled"];
+    id handled = [self messageOfType:6 matching:^BOOL(NSDictionary *m) {
+        return [m[@"exception"][@"name"] isEqual:handledName];
+    }][@"exception"][@"unhandled"];
+    XCTAssertTrue(unhandled != nil && CFGetTypeID((__bridge CFTypeRef)unhandled) == CFBooleanGetTypeID(), @"posted %@, not true", unhandled);
+    XCTAssertTrue(handled != nil && CFGetTypeID((__bridge CFTypeRef)handled) == CFBooleanGetTypeID(), @"posted %@, not false", handled);
+    XCTAssertEqualObjects(unhandled, @YES);
+    XCTAssertEqualObjects(handled, @NO);
+}
+
 - (void)testConnection_logsATypeThreeMessageWithNumbers {
     NSString *url = [NSString stringWithFormat:@"https://example.com/%@", [NSUUID UUID].UUIDString];
     NSDictionary *args = @{

@@ -935,7 +935,7 @@
         @"exception": @{
             @"name":        name,
             @"description": message,
-            @"unhandled":   @(!handled),
+            @"unhandled":   handled ? @NO : @YES,
             @"stacktrace":  stackTrace
         }
     };
