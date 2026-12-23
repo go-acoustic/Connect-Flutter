@@ -19,7 +19,7 @@ iOSVersion = connectConfig["Connect"]["iOSVersion"]
 
 # 2.1.51 floor: same floor as the React Native bridge. The Tealeaf framework in
 # 2.1.51 already ships TLFPublicDefinitions.h with the kConfigurableItem* keys
-# that ConnectFlutterPlugin.m imports. Open-ended: 2.2.x and newer satisfy it.
+# that ConnectFlutterPlugin.swift uses. Open-ended: 2.2.x and newer satisfy it.
 # AcousticConnectDebug has 2.1.51; the lowest AcousticConnect (release) match is
 # 2.2.2. Connect.iOSVersion in ConnectConfig.json adds a second constraint, so
 # an override below the floor fails at `pod install`.
@@ -46,7 +46,6 @@ A new flutter plugin project uses native SDKs and Flutter code to capture user e
 
   # Define source files and preserve paths
   s.source_files     = 'Classes/**/*'
-  s.public_header_files = 'Classes/**/*.*h'
   
   # Dependencies
   s.dependency 'Flutter' # Flutter dependency

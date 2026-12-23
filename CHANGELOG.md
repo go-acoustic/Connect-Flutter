@@ -1,4 +1,4 @@
-## 2.41.26-beta
+## 2.41.27-beta
 Beta Connect-Flutter Change Notes: 
 Bug Fixes:
 
@@ -41,6 +41,7 @@ Improvements:
 - iOS: XCTest unit tests for the plugin's method channel in `example/connect_sample/ios/RunnerTests`: what every method the iOS plugin handles answers, an unknown method, and malformed arguments, and for the logging methods except `gesture` what they hand to the Connect SDK. The Jenkins stage `Test - iOS` runs them on a simulator and publishes the JUnit report.
 - A tap on a widget with a `Semantics` `identifier` now also posts a click (type 4) on both platforms: the click's target `id` and `accessibility.id` are the identifier, with event `tlEvent` and `type` set to `click`. On Android the tap's control `id` is now the identifier too, with `idType` -1, as on iOS (and so is that of any other gesture except swipe and pinch that an app sends with `data.accessibility.id` through `onTlGestureEvent`); before, it was the path of the `Connect` widget with `idType` -4. The click comes from each platform's native SDK shape: on iOS its `idType` is -1; on Android the SDK's `logEvent` posts it with `idType` -3 on the Flutter view. Only a `tap` posts a click. A tap on a widget without an identifier posts as before.
 - `PluginConnect.onScreenview` takes an optional fourth argument, `referrer`: the name of the screen the logged one was reached from, as the screen view calls of the React Native and Cordova plugins take one. Without it, the referrer is the one each platform posted before. Its screen name may now be null.
+- iOS: the plugin's native code is now Swift; the Objective-C classes and their public headers are removed, except a small Objective-C helper that catches exceptions raised inside the Connect SDK, as the Objective-C plugin did. The method channel, its methods, arguments, answers and error codes are unchanged, and the SDK still starts through `ConnectFlutterSDK.enable` with the kill-switch keys from ConnectConfig.json. `screenview` or `logScreenLayout` called without a required argument now logs the error instead of ending the app. An iOS build that reuses the build folder of an earlier plugin version can fail with ''ConnectFlutterPlugin' has different definitions in different modules', because the removed `ConnectFlutterPlugin.h` is still in it; run `flutter clean` once.
 
 Our environment for this release:
 

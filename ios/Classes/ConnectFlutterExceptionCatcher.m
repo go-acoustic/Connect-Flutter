@@ -1,5 +1,5 @@
 //
-// Copyright (C) 2025 Acoustic, L.P. All rights reserved.
+// Copyright (C) 2026 Acoustic, L.P. All rights reserved.
 //
 // NOTICE: This file contains material that is confidential and proprietary to
 // Acoustic, L.P. and/or other developers. No license is granted under any intellectual or
@@ -8,12 +8,17 @@
 // prohibited.
 //
 
-#import <Flutter/Flutter.h>
-#import <Connect/Connect.h>
+#import "ConnectFlutterExceptionCatcher.h"
 
-@interface ConnectFlutterPlugin : NSObject<FlutterPlugin>
+@implementation ConnectFlutterExceptionCatcher
 
-@property (nonatomic) BOOL fromWeb;
-@property (nonatomic) int  screenLoadTime;
++ (nullable NSException *)catchException:(NS_NOESCAPE void (^)(void))block {
+    @try {
+        block();
+        return nil;
+    } @catch (NSException *exception) {
+        return exception;
+    }
+}
 
 @end

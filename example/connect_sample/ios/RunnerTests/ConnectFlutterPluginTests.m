@@ -11,6 +11,7 @@
 @import XCTest;
 @import Flutter;
 @import connect_flutter_plugin;
+@import Connect;
 #import <objc/runtime.h>
 
 /**
@@ -935,9 +936,8 @@ static id OrNull(id value) {
 //   * Cases that read their arguments on the calling thread throw ParameterError for a missing
 //     key, and handleMethodCall's @catch answers a FlutterError with that code.
 //   * gesture and focuschanged catch the error themselves and answer nil.
-//   * screenView reads its arguments in an unguarded block on a background queue and
-//     logScreenLayout in one on the main queue: a missing key raises there and ends the process,
-//     so those are not invoked here (see the skipped test).
+//   * screenView reads its arguments in a block on a background queue and logScreenLayout in one
+//     on the main queue; each answers nil, and its block catches a missing key and logs it.
 
 - (void)assertParameterError:(NSString *)method arguments:(id)arguments {
     id result = [self invoke:method arguments:arguments];
@@ -1002,10 +1002,63 @@ static id OrNull(id value) {
     }]);
 }
 
-- (void)testScreenViewAndLogScreenLayout_malformedArguments_areNotGuarded {
-    XCTSkip(@"screenView and logScreenLayout read their arguments in queued blocks without a @try; "
-            @"a missing key ends the process. The Swift rewrite (CA-137704) should answer a FlutterError or nil "
-            @"instead, and replace this skip with that assertion.");
+- (void)testScreenViewAndLogScreenLayout_malformedArguments_answerNilAndKeepRunning {
+    id screenViewResult = [self invoke:@"screenview" arguments:@{}];
+    id layoutResult = [self invoke:@"logScreenLayout" arguments:@{}];
+
+    XCTAssertNil(screenViewResult);
+    XCTAssertNil(layoutResult);
+    // The screenView block reads its arguments after 0.5 s, the logScreenLayout block on the next
+    // main-queue turn; a missing key escaping either block would end the test process.
+    XCTestExpectation *blocksRan = [self expectationWithDescription:@"both queued blocks had time to run"];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [blocksRan fulfill];
+    });
+    [self waitForExpectations:@[blocksRan] timeout:10];
+}
+
+#pragma mark - Exceptions raised inside the SDK
+
+// The Objective-C plugin caught an NSException raised inside an SDK call; the Swift plugin catches
+// it through ConnectFlutterExceptionCatcher at the same places.
+
+/// Invokes the method while the SDK's selector raises for an argument that contains the marker;
+/// other callers, such as the host app's own plugin, still reach the recording stub.
+- (id)invoke:(NSString *)method arguments:(id)arguments whileSDKRaisesIn:(SEL)selector forArgumentContaining:(NSString *)marker {
+    Method sdkMethod = class_getInstanceMethod([ConnectCustomEvent class], selector);
+    __block BOOL raised = NO;
+    IMP recording = method_getImplementation(sdkMethod);
+    method_setImplementation(sdkMethod, imp_implementationWithBlock(^BOOL(id me, id argument) {
+        if (![[argument description] containsString:marker]) {
+            return ((BOOL (*)(id, SEL, id))recording)(me, selector, argument);
+        }
+        raised = YES;
+        [NSException raise:@"TestSDKException" format:@"raised inside %@", NSStringFromSelector(selector)];
+        return NO;
+    }));
+    id result = [self invoke:method arguments:arguments];
+    method_setImplementation(sdkMethod, recording);
+    XCTAssertTrue(raised, @"%@ never reached %@", method, NSStringFromSelector(selector));
+    return result;
+}
+
+- (void)testLogSignal_SDKRaises_answersAFlutterErrorWithTheException {
+    NSString *marker = [self uniqueName:@"signal"];
+
+    id result = [self invoke:@"logSignal" arguments:@{@"data": @{@"k": marker}, @"loglevel": [NSNull null]} whileSDKRaisesIn:@selector(logSignal:) forArgumentContaining:marker];
+
+    XCTAssertTrue([result isKindOfClass:[FlutterError class]], @"got %@", [result class]);
+    XCTAssertEqualObjects(((FlutterError *)result).code, @"TestSDKException");
+    XCTAssertEqualObjects(((FlutterError *)result).message, @"raised inside logSignal:");
+    XCTAssertTrue([((FlutterError *)result).details isKindOfClass:[NSString class]]);
+}
+
+- (void)testFocusChanged_SDKRaises_logsTheExceptionAndAnswersNil {
+    NSString *widget = [self uniqueName:@"field"];
+
+    id result = [self invoke:@"focuschanged" arguments:@{@"widgetId": widget, @"focused": @"true"} whileSDKRaisesIn:@selector(logJSONMessagePayloadStr:) forArgumentContaining:widget];
+
+    XCTAssertNil(result, @"focuschanged catches the exception itself");
 }
 
 @end
